@@ -30,17 +30,13 @@ canvas{display:block}
 <div id="ui">视角：<span id="camName">追尾</span></div>
 <div id="hint">H 打开帮助 | 空格切换视角 | 鼠标控制飞机 | W 加速 S 减速</div>
 
-<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/examples/js/postprocessing/EffectComposer.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/examples/js/postprocessing/RenderPass.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/examples/js/shaders/CopyShader.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/examples/js/postprocessing/ShaderPass.js"></script>
+<script src="https://cdn.bootcdn.net/ajax/libs/three.js/0.160.0/three.min.js"></script>
 <script>
 const tutorialPages = [
-    {title:"欢迎来到 暮光航线 DuskRoute",content:"像素风安静飞行体验。驾驶小飞机，在黄昏山野与云层之间巡航，没有战斗，只享受飞行。"},
+    {title:"欢迎来到 暮光航线 DuskRoute",content:"安静飞行体验。驾驶小飞机，在黄昏山野与云层之间巡航，没有战斗，只享受飞行。"},
     {title:"🖱️ 鼠标操作",content:"移动鼠标：控制飞机俯仰、滚转。鼠标相对屏幕中心的偏移决定偏转力度。"},
     {title:"⌨️ 键盘快捷键",content:"W：加速\nS：减速\n空格：循环切换三种视角\nH：随时重新打开教程"},
-    {title:"准备起飞",content:"飞入云层时画面会出现雾效反馈。俯视视角下飞机保持水平朝向，像2D图标。\n点击开始巡航！"}
+    {title:"准备起飞",content:"飞入云层时画面会出现雾效反馈。俯视视角下飞机保持水平朝向。\n点击开始巡航！"}
 ];
 let currentPage = 0;
 let gameRunning = false;
@@ -81,8 +77,8 @@ document.addEventListener("keydown",e=>{
 });
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0xffaa77);
-scene.fog = new THREE.Fog(0xffaa77,1200,4500);
+scene.background = new THREE.Color(0xffddaa);
+scene.fog = new THREE.Fog(0xffbb88,1200,4500);
 const renderer = new THREE.WebGLRenderer();
 renderer.setSize(window.innerWidth, window.innerHeight);
 document.body.appendChild(renderer.domElement);
@@ -95,10 +91,10 @@ const cameras = [camFollow, camCockpit, camTop];
 const camNames = ["追尾","座舱第一人称","俯视地图"];
 let activeCam = cameras[camIndex];
 
-const light = new THREE.DirectionalLight(0xffddaa, 1.2);
+const light = new THREE.DirectionalLight(0xffddaa, 1.4);
 light.position.set(300,600,200);
 scene.add(light);
-scene.add(new THREE.AmbientLight(0x555566,0.4));
+scene.add(new THREE.AmbientLight(0x888899,0.5));
 
 const terrainSize = 4000;
 const terrainSeg = 120;
@@ -158,40 +154,6 @@ plane.add(body);
 plane.position.y = 280;
 scene.add(plane);
 
-let composer = null;
-let usePost = false;
-try{
-  const pixelShader = {
-    uniforms: {
-      tDiffuse: {value:null},
-      resolution: {value:new THREE.Vector2(window.innerWidth, window.innerHeight)}
-    },
-    vertexShader: `
-      varying vec2 vUv;
-      void main(){vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0);}
-    `,
-    fragmentShader: `
-      uniform sampler2D tDiffuse;
-      uniform vec2 resolution;
-      varying vec2 vUv;
-      void main(){
-        vec2 size = vec2(6.0,6.0);
-        vec2 uv = floor(vUv * resolution / size) * size / resolution;
-        vec4 c = texture2D(tDiffuse, uv);
-        gl_FragColor = c;
-      }
-    }
-  };
-  composer = new THREE.EffectComposer(renderer);
-  const renderPass = new THREE.RenderPass(scene, activeCam);
-  const pixelPass = new THREE.ShaderPass(pixelShader);
-  composer.addPass(renderPass);
-  composer.addPass(pixelPass);
-  usePost = true;
-}catch(e){
-  console.warn("后期加载失败，降级原生渲染", e);
-}
-
 let inCloud = false;
 let mouseX = 0, mouseY = 0;
 let speed = 80;
@@ -248,19 +210,12 @@ function animate(){
     camTop.position.copy(plane.position).add(new THREE.Vector3(0,1300,0));
     camTop.lookAt(plane.position);
   }
-  if(usePost && composer){
-    composer.render();
-  }else{
-    renderer.render(scene, activeCam);
-  }
+  renderer.render(scene, activeCam);
 }
 animate();
 window.addEventListener("resize",()=>{
   cameras.forEach(c=>{c.aspect = window.innerWidth / window.innerHeight; c.updateProjectionMatrix();});
   renderer.setSize(window.innerWidth, window.innerHeight);
-  if(usePost && composer){
-    composer.setSize(window.innerWidth, window.innerHeight);
-  }
 })
 </script>
 </body>
