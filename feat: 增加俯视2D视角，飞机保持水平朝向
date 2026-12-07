@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>DuskRoute</title>
+<style>*{margin:0;padding:0}body{overflow:hidden}canvas{display:block}</style>
+</head>
+<body>
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<script>
+const scene = new THREE.Scene();
+const renderer = new THREE.WebGLRenderer();
+renderer.setSize(window.innerWidth, window.innerHeight);
+document.body.appendChild(renderer.domElement);
+const camFollow = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 8000);
+const camCockpit = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 8000);
+const camTop = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.1, 8000);
+let camIndex = 0;
+const cameras = [camFollow, camCockpit, camTop];
+let activeCam = cameras[camIndex];
+
+const light = new THREE.DirectionalLight(0xffffff, 1);
+light.position.set(100, 200, 100);
+scene.add(light);
+scene.add(new THREE.AmbientLight(0x444444));
+
+const plane = new THREE.Group();
+const body = new THREE.Mesh(new THREE.BoxGeometry(40, 10, 100), new THREE.MeshLambertMaterial({color:0x778899}));
+plane.add(body);
+plane.position.y = 200;
+scene.add(plane);
+
+let mouseX = 0, mouseY = 0;
+let speed = 80;
+document.addEventListener("mousemove", e => {
+  mouseX = (e.clientX / window.innerWidth - 0.5) * 2;
+  mouseY = (e.clientY / window.innerHeight - 0.5) * 2;
+});
+const keys = {};
+document.addEventListener("keydown",e=>{
+  keys[e.key.toLowerCase()]=true;
+  if(e.key === " ") {
+    camIndex = (camIndex + 1) % cameras.length;
+    activeCam = cameras[camIndex];
+  }
+});
+document.addEventListener("keyup",e=>keys[e.key.toLowerCase()]=false);
+
+function animate(){
+  requestAnimationFrame(animate);
+  if(keys["w"]) speed += 0.5;
+  if(keys["s"]) speed -= 0.5;
+  speed = THREE.MathUtils.clamp(speed, 30, 200);
+  const forward = new THREE.Vector3(0,0,-1).applyQuaternion(plane.quaternion);
+  forward.y = 0; forward.normalize();
+  const yaw = Math.atan2(forward.x, forward.z);
+  if(camIndex === 2){
+    plane.rotation.set(0, yaw, 0);
+  }else{
+    plane.rotation.x += mouseY * 0.01;
+    plane.rotation.z += mouseX * 0.01;
+  }
+  const dir = new THREE.Vector3(0,0,-1).applyQuaternion(plane.quaternion);
+  plane.position.addScaledVector(dir, speed * 0.03);
+  camFollow.position.copy(plane.position).add(new THREE.Vector3(0,40,160).applyQuaternion(plane.quaternion));
+  camFollow.lookAt(plane.position);
+  camCockpit.position.copy(plane.position);
+  camCockpit.quaternion.copy(plane.quaternion);
+  camTop.position.copy(plane.position).add(new THREE.Vector3(0,1300,0));
+  camTop.lookAt(plane.position);
+  renderer.render(scene, activeCam);
+}
+animate();
+window.addEventListener("resize",()=>{
+  cameras.forEach(c=>{c.aspect = window.innerWidth / window.innerHeight; c.updateProjectionMatrix();});
+  renderer.setSize(window.innerWidth, window.innerHeight);
+})
+</script>
+</body>
+</html>
