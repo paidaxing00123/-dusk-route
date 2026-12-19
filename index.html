@@ -2,221 +2,2408 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<title>DuskRoute</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PixelDusk · 像素空域巡航</title>
 <style>
-*{margin:0;padding:0;box-sizing:border-box}
-body{overflow:hidden;background:#111;color:#fff;font-family:monospace}
-canvas{display:block}
-#ui{position:fixed;top:10px;left:10px;background:rgba(0,0,0,0.6);padding:8px;border-radius:6px;font-size:13px;z-index:10}
-#hint{position:fixed;bottom:10px;left:10px;background:rgba(0,0,0,0.6);padding:6px;border-radius:6px;font-size:12px;z-index:10}
-#tutorialWrap{position:fixed;inset:0;background:rgba(0,0,0,0.88);display:flex;align-items:center;justify-content:center;z-index:999}
-#tutorialBox{width:480px;background:#161616;border:2px solid #444;border-radius:12px;padding:24px}
-#pageTitle{color:#ffb472;margin:0 0 12px}
-#pageContent{line-height:1.7;margin-bottom:20px;color:#ddd;white-space:pre-line}
-.tutBtn{padding:8px 14px;border:none;border-radius:6px;cursor:pointer;font-weight:bold}
-#prevBtn{background:#333;color:#fff;margin-right:8px}
-#nextBtn{background:#ffb472;color:#000}
-#startBtn{background:#ffb472;color:#000;width:100%;padding:10px;font-size:16px}
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #141a1c; font-family: "Courier New", monospace; }
+  #game { display: block; width: 100%; height: 100%; cursor: crosshair; }
+  #cpit {
+    position: fixed; inset: 0; z-index: 5;
+    pointer-events: none; display: none;
+  }
+  body.cockpit #cpit { display: block; }
+  body.cockpit #bottomBar { display: none; }
+  body.cockpit #topLeft, body.cockpit #topRight { opacity: .55; }
+
+  /* ===== HUD ===== */
+  .hud { position: fixed; z-index: 10; color: #eaf2f0; text-shadow: 0 1px 2px rgba(0,0,0,.6); user-select: none; pointer-events: none; }
+  #topLeft { top: 10px; left: 12px; font-size: 13px; line-height: 1.5; }
+  #topRight { top: 10px; right: 12px; font-size: 13px; text-align: right; line-height: 1.5; }
+  #bottomBar {
+    left: 0; right: 0; bottom: 0; padding: 8px 14px;
+    display: flex; justify-content: space-between; align-items: center;
+    background: rgba(10,14,15,.55); font-size: 12px; letter-spacing: .5px;
+  }
+  #bottomBar .keys span { color: #ffd98a; }
+  #camBadge { color: #8affd1; }
+  .stat b { color: #ffd98a; }
+
+  /* ===== 开局教程 ===== */
+  #tutorial {
+    position: fixed; inset: 0; z-index: 100;
+    display: flex; align-items: center; justify-content: center;
+    background: radial-gradient(circle at 50% 38%, rgba(62,46,54,.88), rgba(8,10,12,.96));
+    font-family: "Courier New", monospace;
+  }
+  #tutorial.hidden { display: none; }
+  .tut-card {
+    width: min(580px, 88vw);
+    background: #1a2124;
+    border: 2px solid #3f4a4e;
+    box-shadow: 0 0 0 4px rgba(0,0,0,.45), 0 18px 44px rgba(0,0,0,.6);
+    padding: 26px 30px 20px;
+    color: #e6efec;
+  }
+  .tut-tag { font-size: 11px; letter-spacing: 3px; color: #7fd8bd; margin-bottom: 8px; }
+  .tut-title { font-size: 23px; letter-spacing: 3px; color: #ffcf8a; margin-bottom: 5px; }
+  .tut-sub { font-size: 11px; color: #8fa3a0; letter-spacing: 1px; margin-bottom: 20px; }
+  .tut-page { display: none; min-height: 196px; }
+  .tut-page.active { display: block; }
+  .tut-page h3 { font-size: 15px; color: #8affd1; letter-spacing: 1px; margin-bottom: 14px; }
+  .tut-row {
+    display: flex; gap: 14px; padding: 8px 0; font-size: 13px;
+    border-bottom: 1px dashed rgba(255,255,255,.08);
+  }
+  .tut-row .k { flex: 0 0 108px; color: #ffd98a; font-weight: bold; }
+  .tut-row .v { flex: 1; color: #cdd8d5; line-height: 1.55; }
+  .tut-note { font-size: 12px; color: #8fa3a0; line-height: 1.8; margin-top: 14px; }
+  .tut-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 18px; }
+  .tut-dots { display: flex; gap: 7px; }
+  .tut-dots i { width: 9px; height: 9px; background: #3c474b; display: block; }
+  .tut-dots i.on { background: #ffcf8a; }
+  .tut-btns { display: flex; gap: 10px; }
+  .tut-btn {
+    padding: 9px 20px; border: 2px solid #4a565a; background: transparent;
+    color: #cdd8d5; font-family: inherit; font-size: 13px; letter-spacing: 1px;
+    cursor: pointer;
+  }
+  .tut-btn:hover:not(:disabled) { border-color: #8affd1; color: #8affd1; }
+  .tut-btn:disabled { opacity: .32; cursor: default; }
+  .tut-btn.primary { background: #ff9955; border-color: #ff9955; color: #1a2124; font-weight: bold; }
+  .tut-btn.primary:hover { background: #ffb070; border-color: #ffb070; color: #1a2124; }
+  /* ===== 房间 ===== */
+  #room {
+    position: fixed; inset: 0; z-index: 102;
+    display: flex; align-items: center; justify-content: center;
+    background: radial-gradient(circle at 50% 38%, rgba(62,46,54,.88), rgba(8,10,12,.96));
+    font-family: "Courier New", monospace;
+  }
+  #room.hidden { display: none; }
+  #room .tut-card { width: min(500px, 90vw); }
+  #roomBox.hidden, #roomMain.hidden { display: none; }
+  .room-row { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+  .room-hint { font-size: 12px; color: #8fa3a0; line-height: 1.5; }
+  .room-input {
+    width: 128px; padding: 8px 10px; background: #10171a;
+    border: 2px solid #4a565a; color: #ffd98a;
+    font-family: inherit; font-size: 16px; letter-spacing: 4px; text-transform: uppercase;
+  }
+  .room-input::placeholder { color: #5d6a6e; letter-spacing: 2px; font-size: 13px; }
+  .room-input:focus { outline: none; border-color: #8affd1; }
+  .room-code { font-size: 32px; letter-spacing: 9px; color: #ffcf8a; }
+  .room-warn { color: #ff9a5c; }
+
+  /* ===== 退出/暂停 ===== */
+  #pause {
+    position: fixed; inset: 0; z-index: 101;
+    display: flex; align-items: center; justify-content: center;
+    background: radial-gradient(circle at 50% 40%, rgba(30,26,30,.80), rgba(6,8,10,.94));
+    font-family: "Courier New", monospace;
+  }
+  #pause.hidden { display: none; }
+  #pause .tut-card { width: min(440px, 86vw); }
+  #pause .tut-title { margin-bottom: 14px; }
+  .pause-rows { margin-bottom: 6px; }
+  .pause-rows .tut-row .k { flex: 0 0 96px; }
+  
+  @media (max-width: 520px) {
+    .tut-card { padding: 20px 18px 16px; }
+    .tut-title { font-size: 19px; }
+    .tut-row .k { flex: 0 0 82px; font-size: 12px; }
+    .tut-row .v { font-size: 12px; }
+  }
 </style>
 </head>
 <body>
-<div id="tutorialWrap">
-    <div id="tutorialBox">
-        <h2 id="pageTitle"></h2>
-        <div id="pageContent"></div>
-        <div id="btnRow"></div>
-    </div>
+<canvas id="game"></canvas>
+<canvas id="cpit"></canvas>
+
+<div id="topLeft" class="hud">
+  <div><span id="camBadge">CHASE · 追尾</span></div>
+  <div class="stat">SPD <b id="hudSpd">0</b> kt</div>
+  <div class="stat">ALT <b id="hudAlt">0</b> m</div>
 </div>
-<div id="ui">视角：<span id="camName">追尾</span></div>
-<div id="hint">H 打开帮助 | 空格切换视角 | 鼠标控制飞机 | W 加速 S 减速</div>
+<div id="topRight" class="hud">
+  <div class="stat">HDG <b id="hudHdg">000</b>°</div>
+  <div class="stat">TIME <b id="hudTime">00:00</b></div>
+  <div class="stat" id="hudPeer">SOLO</div>
+</div>
+<div id="bottomBar" class="hud">
+  <div class="keys"><span>Mouse</span> Steer &nbsp;·&nbsp; <span>Click</span> Roll &nbsp;·&nbsp; <span>Hold LMB</span> Boost &nbsp;·&nbsp; <span>F / 右键</span> Fire &nbsp;·&nbsp; <span>Space</span> Camera &nbsp;·&nbsp; <span>H</span> Help</div>
+  <div class="keys"><span id="hudSound">SOUND OFF</span> · EXIT <span>ESC</span> · FULLSCREEN <span>Q</span></div>
+</div>
 
-<script src="https://cdn.bootcdn.net/ajax/libs/three.js/0.160.0/three.min.js"></script>
+<!-- ===== 开局教程 ===== -->
+<div id="tutorial" class="hidden">
+  <div class="tut-card">
+    <div class="tut-tag">PIXELDUSK · FLIGHT MANUAL</div>
+    <div class="tut-title">像素空域巡航</div>
+    <div class="tut-sub">黄昏海岸 · 自由巡航 · 四步了解操控</div>
+
+    <div class="tut-page active" data-page="0">
+      <h3>01 / 简报</h3>
+      <p class="tut-note" style="margin-top:0">你驾驶一架低多边形喷气机，巡航在黄昏海岸与橙红山地之间。这里没有武器、没有敌人、没有任务，只有风、云和地形——自由飞就好。</p>
+      <p class="tut-note">接下来会依次介绍：鼠标操控 · 键盘与视角 · 联机与飞行记录。按【下一步】继续。</p>
+    </div>
+
+    <div class="tut-page" data-page="1">
+      <h3>02 / 鼠标操控</h3>
+      <div class="tut-row"><span class="k">移动鼠标</span><span class="v">上下控制俯仰，左右控制滚转，机身跟着鼠标倾转</span></div>
+      <div class="tut-row"><span class="k">按住左键</span><span class="v">加速 BOOST，视野随之拉伸</span></div>
+      <div class="tut-row"><span class="k">单击左键</span><span class="v">桶滚机动，机身快速翻转一周</span></div>
+      <div class="tut-row"><span class="k">按住 F / 右键</span><span class="v">发射子弹，双翼机炮连发，打到地面或海面会炸开</span></div>
+      <p class="tut-note">提示：滚转会让飞机持续转向，想平飞就把鼠标移回画面中央。</p>
+    </div>
+
+    <div class="tut-page" data-page="2">
+      <h3>03 / 键盘与视角</h3>
+      <div class="tut-row"><span class="k">空格</span><span class="v">循环切换三个视角：追尾跟随 / 座舱第一人称 / 俯视地图</span></div>
+      <div class="tut-row"><span class="k">ESC</span><span class="v">退出飞行并停下：显示本次飞行记录，可继续飞或重新起飞</span></div>
+      <div class="tut-row"><span class="k">M</span><span class="v">背景音乐开关</span></div>
+      <div class="tut-row"><span class="k">H</span><span class="v">随时重新打开这份教程</span></div>
+      <div class="tut-row"><span class="k">Q</span><span class="v">退出全屏</span></div>
+    </div>
+
+    <div class="tut-page" data-page="3">
+      <h3>04 / 房间与飞行记录</h3>
+      <div class="tut-row"><span class="k">房间</span><span class="v">在开头创建房间会把 4 位房间码给你，朋友输入码就能进来；同房间的人实时出现在你的视野里，右上角显示房间码和人数</span></div>
+      <div class="tut-row"><span class="k">记录</span><span class="v">飞行时长、最高速度、最大高度在按 ESC 退出飞行时汇总显示</span></div>
+      <p class="tut-note">房间是两台浏览器点对点直连，不需要服务器；网络不通时依然可以单人飞行。</p>
+    </div>
+
+    <div class="tut-foot">
+      <div class="tut-dots">
+        <i class="on"></i><i></i><i></i><i></i>
+      </div>
+      <div class="tut-btns">
+        <button class="tut-btn" id="tutPrev">上一步</button>
+        <button class="tut-btn primary" id="tutNext">下一步</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="room">
+  <div class="tut-card">
+    <div class="tut-tag">PIXELDUSK · SKY ROOM</div>
+    <div class="tut-title">同一片黄昏</div>
+    <div class="tut-sub">创建房间，把房间码发给朋友；或输入朋友的房间码一起飞</div>
+
+    <div id="roomMain">
+      <div class="room-row">
+        <button class="tut-btn primary" id="roomCreate">创建房间</button>
+        <span class="room-hint">随机生成一个 4 位房间码，等朋友进来</span>
+      </div>
+      <div class="room-row">
+        <input class="room-input" id="roomInput" maxlength="4" autocomplete="off" spellcheck="false" placeholder="房间码" />
+        <button class="tut-btn" id="roomJoin">输入码加入</button>
+      </div>
+      <p class="tut-note" id="roomMsg">需要联网。两台电脑浏览器点对点直连，位置数据不经过服务器中转。</p>
+    </div>
+
+    <div id="roomBox" class="hidden">
+      <div class="tut-row"><span class="k">房间码</span><span class="v"><b class="room-code" id="roomCodeShow">----</b></span></div>
+      <div class="tut-row"><span class="k">房间里</span><span class="v" id="roomCount">1 人（你自己）</span></div>
+      <p class="tut-note">把上面这 4 位码发给朋友，让他们在开头输入就能进来。</p>
+    </div>
+
+    <div class="tut-foot">
+      <span class="room-hint" id="roomState"></span>
+      <div class="tut-btns">
+        <button class="tut-btn" id="roomSolo">单人飞行</button>
+        <button class="tut-btn primary" id="roomGo">进入天空</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="pause" class="hidden">
+  <div class="tut-card">
+    <div class="tut-tag">PIXELDUSK · FLIGHT LOG</div>
+    <div class="tut-title">已退出飞行</div>
+    <div class="tut-sub">引擎已停车，飞机悬停在原地</div>
+    <div class="pause-rows">
+      <div class="tut-row"><span class="k">飞行时长</span><span class="v" id="pauseTime">00:00</span></div>
+      <div class="tut-row"><span class="k">最高速度</span><span class="v" id="pauseSpd">0 kt</span></div>
+      <div class="tut-row"><span class="k">最大高度</span><span class="v" id="pauseAlt">0 m</span></div>
+    </div>
+    <div class="tut-foot">
+      <div class="tut-dots"><i class="on"></i><i></i><i></i></div>
+      <div class="tut-btns">
+        <button class="tut-btn" id="pauseRestart">重新起飞</button>
+        <button class="tut-btn primary" id="pauseResume">继续飞行</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <script>
-const tutorialPages = [
-    {title:"欢迎来到 暮光航线 DuskRoute",content:"安静飞行体验。驾驶小飞机，在黄昏山野与云层之间巡航，没有战斗，只享受飞行。"},
-    {title:"🖱️ 鼠标操作",content:"移动鼠标：控制飞机俯仰、滚转。鼠标相对屏幕中心的偏移决定偏转力度。"},
-    {title:"⌨️ 键盘快捷键",content:"W：加速\nS：减速\n空格：循环切换三种视角\nH：随时重新打开教程"},
-    {title:"准备起飞",content:"飞入云层时画面会出现雾效反馈。俯视视角下飞机保持水平朝向。\n点击开始巡航！"}
-];
-let currentPage = 0;
-let gameRunning = false;
-const wrap = document.getElementById("tutorialWrap");
-const titleEl = document.getElementById("pageTitle");
-const contentEl = document.getElementById("pageContent");
-const btnRow = document.getElementById("btnRow");
-const camNameEl = document.getElementById("camName");
+/* ---------- three.js 依赖加载：多 CDN 自动回退，全部失败时给出可见提示 ---------- */
+window.__threeReady = false;
+(function () {
+  var SOURCES = [
+    './three.min.js',
+    'https://registry.npmmirror.com/three/0.128.0/files/build/three.min.js',
+    'https://lib.baomitu.com/three.js/r128/three.min.js',
+    'https://cdn.staticfile.org/three.js/r128/three.min.js',
+    'https://fastly.jsdelivr.net/npm/three@0.128.0/build/three.min.js'
+  ];
+  var i = 0;
 
-function renderTutorial(){
-  const p = tutorialPages[currentPage];
-  titleEl.innerText = p.title;
-  contentEl.innerText = p.content;
-  btnRow.innerHTML = "";
-  if(currentPage < tutorialPages.length - 1){
-    if(currentPage > 0){
-      const prev = document.createElement("button");
-      prev.id = "prevBtn"; prev.className = "tutBtn"; prev.innerText = "上一页";
-      prev.onclick = ()=>{currentPage--;renderTutorial();};
-      btnRow.appendChild(prev);
+  function failAll() {
+    var d = document.getElementById('bootErr');
+    if (!d) {
+      d = document.createElement('div');
+      d.id = 'bootErr';
+      d.style.cssText = 'position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:#161b1d;color:#ffd98a;font:14px/1.9 "Courier New",monospace;text-align:center;padding:30px;white-space:pre-line';
+      document.body.appendChild(d);
     }
-    const next = document.createElement("button");
-    next.id = "nextBtn"; next.className = "tutBtn"; next.innerText = "下一页";
-    next.onclick = ()=>{currentPage++;renderTutorial();};
-    btnRow.appendChild(next);
-  }else{
-    const start = document.createElement("button");
-    start.id = "startBtn"; start.className = "tutBtn"; start.innerText = "开始巡航";
-    start.onclick = ()=>{gameRunning = true; wrap.style.display = "none";};
-    btnRow.appendChild(start);
+    d.textContent = 'three.js 加载失败（已尝试 5 个源）\n请检查网络，或把 three.min.js 放到与本页面同一目录';
   }
-}
-renderTutorial();
-document.addEventListener("keydown",e=>{
-  if(e.key.toLowerCase() === "h"){
-    currentPage = 0; renderTutorial(); wrap.style.display = "flex";
+
+  function next() {
+    if (i >= SOURCES.length) { failAll(); return; }
+    var s = document.createElement('script');
+    s.src = SOURCES[i++];
+    s.async = false;
+    s.onload = function () {
+      if (window.THREE) {
+        window.__threeReady = true;
+        if (window.__pendingBoot) { try { window.__pendingBoot(); } catch (e) { bootError(e); } }
+      } else { next(); }
+    };
+    s.onerror = next;
+    document.head.appendChild(s);
   }
-});
+
+  function bootError(e) {
+    var d = document.createElement('div');
+    d.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:9999;background:#5a1f1f;color:#ffd9d9;font:12px/1.6 monospace;padding:10px;white-space:pre-wrap';
+    d.textContent = '运行错误：' + (e && e.message ? e.message : e);
+    document.body.appendChild(d);
+  }
+  window.__bootError = bootError;
+  window.addEventListener('error', function (ev) { if (ev.message) bootError(ev); });
+
+  next();
+})();
+</script>
+<script>
+/* ---------- 房间联机依赖：PeerJS（浏览器点对点直连），加载失败不影响单人飞行 ---------- */
+window.__peerReady = false;
+(function () {
+  var SOURCES = [
+    './peerjs.min.js',
+    'https://lib.baomitu.com/peerjs/1.5.4/peerjs.min.js',
+    'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js',
+    'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js'
+  ];
+  var i = 0;
+  function next() {
+    if (i >= SOURCES.length) return;                 // 全部失败：房间功能提示不可用，单人飞行照旧
+    var s = document.createElement('script');
+    s.src = SOURCES[i++];
+    s.async = false;
+    s.onload = function () {
+      if (window.Peer) window.__peerReady = true; else next();
+    };
+    s.onerror = next;
+    document.head.appendChild(s);
+  }
+  next();
+})();
+</script>
+<script>
+function __startPixelDusk() {
+try {
+/* ============================================================
+ * PixelDusk —— 像素风 3D 飞行巡航平台
+ * ============================================================ */
+
+// ---------- 基础 ----------
+const canvas = document.getElementById('game');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+renderer.setPixelRatio(pixelRatio);
+renderer.setSize(window.innerWidth, window.innerHeight);
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0xffddaa);
-scene.fog = new THREE.Fog(0xffbb88,1200,4500);
-const renderer = new THREE.WebGLRenderer();
-renderer.setSize(window.innerWidth, window.innerHeight);
-document.body.appendChild(renderer.domElement);
+scene.fog = new THREE.Fog(0xd09a92, 180, 1600);
 
-const camFollow = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 8000);
-const camCockpit = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 8000);
-const camTop = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.1, 8000);
-let camIndex = 0;
-const cameras = [camFollow, camCockpit, camTop];
-const camNames = ["追尾","座舱第一人称","俯视地图"];
-let activeCam = cameras[camIndex];
+const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.1, 3000);
 
-const light = new THREE.DirectionalLight(0xffddaa, 1.4);
-light.position.set(300,600,200);
-scene.add(light);
-scene.add(new THREE.AmbientLight(0x888899,0.5));
+// 灯光：黄昏冷暖对比
+scene.add(new THREE.HemisphereLight(0xd8c4d8, 0x7a5a44, 1.0));
+const sun = new THREE.DirectionalLight(0xffd9a0, 1.0);
+sun.position.set(-160, 200, -100);
+scene.add(sun);
 
-const terrainSize = 4000;
-const terrainSeg = 120;
-const geo = new THREE.PlaneGeometry(terrainSize,terrainSize,terrainSeg,terrainSeg);
-const pos = geo.attributes.position;
-for(let i=0;i<pos.count;i++){
-  const x = pos.getX(i);
-  const z = pos.getY(i);
-  const h = Math.sin(x*0.003)*Math.cos(z*0.003)*220 + Math.sin(x*0.007+z*0.004)*90;
-  pos.setZ(i,h);
+// ---------- 黄昏天空穹顶（渐变着色器） ----------
+const skyMat = new THREE.ShaderMaterial({
+  side: THREE.BackSide,
+  depthWrite: false,
+  uniforms: {
+    cTop: { value: new THREE.Color(0xa18cab) },
+    cMid: { value: new THREE.Color(0xd39998) },
+    cBot: { value: new THREE.Color(0xf4bd90) }
+  },
+  vertexShader: `
+    varying vec3 vP;
+    void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }
+  `,
+  fragmentShader: `
+    varying vec3 vP;
+    uniform vec3 cTop; uniform vec3 cMid; uniform vec3 cBot;
+    void main(){
+      float h = normalize(vP).y;
+      vec3 c = h > 0.10
+        ? mix(cMid, cTop, smoothstep(0.10, 0.65, h))
+        : mix(cBot, cMid, smoothstep(-0.08, 0.10, h));
+      gl_FragColor = vec4(c, 1.0);
+    }
+  `
+});
+scene.add(new THREE.Mesh(new THREE.SphereGeometry(1600, 20, 14), skyMat));
+
+// ---------- 2D Simplex 噪声 + 分形叠加（山体细节、地表着色） ----------
+const _perm = new Uint8Array(512);
+(function () {
+  const p = new Uint8Array(256);
+  for (let i = 0; i < 256; i++) p[i] = i;
+  for (let i = 255; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; const t = p[i]; p[i] = p[j]; p[j] = t; }
+  for (let i = 0; i < 512; i++) _perm[i] = p[i & 255];
+})();
+const _F2 = 0.5 * (Math.sqrt(3) - 1), _G2 = (3 - Math.sqrt(3)) / 6;
+const _grad = [[1,1],[-1,1],[1,-1],[-1,-1],[1,0],[-1,0],[0,1],[0,-1],[0.7,0.7],[-0.7,0.7],[0.7,-0.7],[-0.7,-0.7]];
+function noise2(xin, yin) {
+  const s = (xin + yin) * _F2;
+  const i = Math.floor(xin + s), j = Math.floor(yin + s);
+  const t = (i + j) * _G2;
+  const x0 = xin - (i - t), y0 = yin - (j - t);
+  const i1 = x0 > y0 ? 1 : 0, j1 = x0 > y0 ? 0 : 1;
+  const x1 = x0 - i1 + _G2, y1 = y0 - j1 + _G2;
+  const x2 = x0 - 1 + 2 * _G2, y2 = y0 - 1 + 2 * _G2;
+  const ii = i & 255, jj = j & 255;
+  const g0 = _grad[_perm[ii + _perm[jj]] % 12];
+  const g1 = _grad[_perm[ii + i1 + _perm[jj + j1]] % 12];
+  const g2 = _grad[_perm[ii + 1 + _perm[jj + 1]] % 12];
+  let n = 0;
+  let t0 = 0.5 - x0 * x0 - y0 * y0;
+  if (t0 > 0) { t0 *= t0; n += t0 * t0 * (g0[0] * x0 + g0[1] * y0); }
+  let t1 = 0.5 - x1 * x1 - y1 * y1;
+  if (t1 > 0) { t1 *= t1; n += t1 * t1 * (g1[0] * x1 + g1[1] * y1); }
+  let t2 = 0.5 - x2 * x2 - y2 * y2;
+  if (t2 > 0) { t2 *= t2; n += t2 * t2 * (g2[0] * x2 + g2[1] * y2); }
+  return 70 * n;   // 约 -1 ~ 1
 }
-geo.computeVertexNormals();
-const terrain = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({color:0x6b8c5c}));
-terrain.rotation.x = -Math.PI/2;
-scene.add(terrain);
-
-function makeTree(x,z){
-  const g = new THREE.ConeGeometry(14,32,6);
-  const m = new THREE.MeshLambertMaterial({color:Math.random()>0.5?0x3a6b3a:0x96783c});
-  const t = new THREE.Mesh(g,m);
-  t.position.set(x,120,z);
-  scene.add(t);
-}
-for(let i=0;i<600;i++){
-  const tx = (Math.random()-0.5)*terrainSize*0.85;
-  const tz = (Math.random()-0.5)*terrainSize*0.85;
-  makeTree(tx,tz);
+function fbm(x, y, oct) {
+  let v = 0, a = 1, f = 1, norm = 0;
+  for (let o = 0; o < oct; o++) { v += noise2(x * f, y * f) * a; norm += a; a *= 0.5; f *= 2.03; }
+  return v / norm;
 }
 
-const cloudList = [];
-const cloudMat = new THREE.MeshLambertMaterial({color:0xffffff,transparent:true,opacity:0.88});
-function makeCloud(cx,cy,cz){
+// ---------- 山体规划与山脚让位 ----------
+// 先把所有山体的位置定下来（MOUNTAIN_PLAN），再让地形在山脚范围内给山体让位：
+// 地形被压到锥面以下（否则地形会从山体里穿出来），锥体内部则抬到锥底圈高度（否则山脚悬空）。
+const MOUNTAIN_PLAN = [];
+function mountainClamp(x, z, h) {
+  for (let i = 0; i < MOUNTAIN_PLAN.length; i++) {
+    const m = MOUNTAIN_PLAN[i];
+    const dx = x - m.x, dz = z - m.z;
+    const d = Math.sqrt(dx * dx + dz * dz);
+    if (d > m.baseR * 2.45) continue;
+    // 还原这个方向上山脚裙边的实际半径（与 peakGeo 的噪声一致）
+    const ang = Math.atan2(dz, dx);
+    const k = 1 + Math.sin(ang * 2 + m.seed) * 0.18 + Math.sin(ang * 3.5 - m.seed * 1.7) * 0.10
+                + Math.sin(ang * 6 + m.seed * 0.6) * 0.055 + Math.sin(ang * 11 - m.seed * 0.9) * 0.03;
+    const rBase = m.baseR * 1.2 * k;
+    if (d >= rBase * 1.4) continue;
+    // 这个方向上"锥面本身"的轮廓（含山脚裙边下埋 14% 高度）：u=0 峰顶、u=1 裙边底沿。
+    // 让位只压到锥面下方一点点，并且在靠近裙边时收回到山体基面附近（ground-0.7）——
+    // 旧公式用一条带 0.85 折减的直线，在山脚一圈会把地形压到基面以下 8~10 单位，
+    // 等于给每座山挖出一个大坑，山脚落在这个坑底，看上去就像悬空
+    const u = Math.max(0, Math.min(1, d / rBase));
+    const surfY = m.ground + m.height * (1 - u) - m.height * 0.06 * u;
+    const margin = m.height * 0.06 * (1 - u) + 0.7;      // 中段留足余量，避免地形从锥面穿出
+    const baseY = m.ground - 0.7;
+    const coneY = Math.max(baseY, surfY - margin);
+    const target = Math.min(h, coneY);
+    if (d < rBase) h = target;
+    else {
+      const u = (d - rBase) / (rBase * 0.4);
+      h = target + (h - target) * (u * u * (3 - 2 * u));   // 山脚外一圈平滑过渡回自然地形
+    }
+  }
+  return h;
+}
+
+// ---------- 地形高度函数（JS 侧，用于防撞 / 摆放树木） ----------
+function terrainH(x, z) {
+  let h = Math.sin(x * 0.012) * Math.cos(z * 0.010) * 6
+        + Math.sin(x * 0.030 + 1.7) * Math.sin(z * 0.027) * 3
+        + Math.sin((x + z) * 0.006) * 8;
+  // 山脊层：正弦取绝对值再翻转，形成尖脊状山脉（脊线处接近 1，谷地处接近 0）
+  const r1 = 1 - Math.abs(Math.sin(x * 0.0042 + 1.3) * Math.cos(z * 0.0047 - 0.6));
+  const r2 = 1 - Math.abs(Math.sin((x * 0.62 + z * 0.81) * 0.0081 + 2.1));
+  const r3 = 1 - Math.abs(Math.sin(x * 0.0131 - z * 0.0104 + 4.7));
+  h += Math.pow(r1, 2.3) * 46 + Math.pow(r2, 2.9) * 26 + Math.pow(r3, 3.8) * 11;
+  // 细小褶皱，避免大面积平面
+  h += Math.sin(x * 0.085 + z * 0.061) * 0.8 + Math.sin(x * 0.17 - z * 0.13) * 0.35;
+  // 分形噪声细节：中尺度沟壑 + 小尺度碎石起伏（只在陆地叠加，避免搅乱海床）
+  const land = THREE.MathUtils.smoothstep(h, -3.5, 5.0);
+  h += fbm(x * 0.0125, z * 0.0125, 4) * 6.2 * land;
+  h += fbm(x * 0.052, z * 0.052, 3) * 1.5 * land;
+
+  const coast = -z * 0.18 - 30 + Math.sin(x * 0.02) * 34;
+  const shore = x + coast;
+  if (shore < 0) h = -4 + shore * 0.06;
+  else {
+    const cap = shore * 0.13 - 1.6;
+    if (shore < 70) h = Math.min(h, cap);          // 海岸平原缓坡入海
+    // 离岸 12 以外不再低于海面：低洼处兜底抬到 1.6（海浪最高约 1.0）。
+    // 否则被水淹没的地块仍会按陆地着色并带着斑点，浪一低就从水里一阵阵透出来
+    const floor = Math.min(1.6, cap);
+    if (shore >= 12 && h < floor) h = floor;
+  }
+
+  // 山脚让位：山体规划好之后，压低山脚范围内的地形，避免地形从山体里穿出来
+  if (MOUNTAIN_PLAN.length) h = mountainClamp(x, z, h);
+
+  // 地图边缘渐沉入海，避免网格边界露出硬边
+  const edge = Math.min(1, (1200 - Math.max(Math.abs(x), Math.abs(z))) / 340);
+  if (edge < 1) h = h * Math.max(0, edge) - (1 - Math.max(0, edge)) * 30;
+  return h;
+}
+
+// ---------- 圆冠像素树（树干 + 树冠合并成单一几何，降低 draw call） ----------
+function colorizeGeo(g, color) {
+  const c = new THREE.Color(color);
+  const n = g.attributes.position.count;
+  const arr = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) { arr[i * 3] = c.r; arr[i * 3 + 1] = c.g; arr[i * 3 + 2] = c.b; }
+  g.setAttribute('color', new THREE.BufferAttribute(arr, 3));
+  return g;
+}
+function mergeGeos(list) {
+  const parts = list.map(g => (g.index ? g.toNonIndexed() : g));
+  let total = 0;
+  parts.forEach(g => total += g.attributes.position.count);
+  const pos = new Float32Array(total * 3), col = new Float32Array(total * 3), nor = new Float32Array(total * 3);
+  let o = 0;
+  parts.forEach(g => {
+    const gp = g.attributes.position, gc = g.attributes.color, gn = g.attributes.normal;
+    for (let i = 0; i < gp.count; i++) {
+      pos[(o + i) * 3] = gp.getX(i); pos[(o + i) * 3 + 1] = gp.getY(i); pos[(o + i) * 3 + 2] = gp.getZ(i);
+      col[(o + i) * 3] = gc.getX(i); col[(o + i) * 3 + 1] = gc.getY(i); col[(o + i) * 3 + 2] = gc.getZ(i);
+      nor[(o + i) * 3] = gn.getX(i); nor[(o + i) * 3 + 1] = gn.getY(i); nor[(o + i) * 3 + 2] = gn.getZ(i);
+    }
+    o += gp.count;
+  });
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  out.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  out.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  return out;
+}
+function buildTreeGeos() {
+  // 参考帧里的树是深色小尖锥（俯视下就是一小道深色短杠），不是大绿球
+  return [0x2c3a30, 0x33443a, 0x26302a, 0x3a4a34].map(crownCol => {
+    const trunk = new THREE.CylinderGeometry(0.10, 0.14, 0.55, 5).toNonIndexed();
+    trunk.translate(0, 0.275, 0);
+    trunk.computeVertexNormals();
+    colorizeGeo(trunk, 0x3a2a22);
+
+    const crown = new THREE.ConeGeometry(0.62, 1.35, 6).toNonIndexed();
+    crown.translate(0, 1.15, 0);
+    crown.computeVertexNormals();
+    colorizeGeo(crown, crownCol);
+
+    const crown2 = new THREE.ConeGeometry(0.42, 1.05, 6).toNonIndexed();
+    crown2.translate(0, 1.95, 0);
+    crown2.computeVertexNormals();
+    colorizeGeo(crown2, new THREE.Color(crownCol).clone().lerp(new THREE.Color(0xffffff), 0.08).getHex());
+
+    return mergeGeos([trunk, crown, crown2]);
+  });
+}
+const treeGeos = buildTreeGeos();
+const treeMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+
+// 贴地接触阴影：柔边暗椭圆，消除树/山的悬浮感
+function makeBlobTexture() {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const ctx = c.getContext('2d');
+  const g = ctx.createRadialGradient(64, 64, 6, 64, 64, 64);
+  g.addColorStop(0, 'rgba(48,32,26,0.55)');
+  g.addColorStop(0.55, 'rgba(48,32,26,0.22)');
+  g.addColorStop(1, 'rgba(48,32,26,0)');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, 128, 128);
+  return new THREE.CanvasTexture(c);
+}
+const blobTex = makeBlobTexture();
+const blobGeo = new THREE.PlaneGeometry(1, 1);
+const blobMat = new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false, color: 0x3a2a24 });
+
+function addBlobShadow(x, y, z, radius, opacity) {
+  const b = new THREE.Mesh(blobGeo, blobMat.clone());
+  b.material.opacity = opacity;
+  b.rotation.x = -Math.PI / 2;
+  b.position.set(x, y, z);
+  b.scale.set(radius, radius, 1);
+  b.renderOrder = 1;
+  scene.add(b);
+  return b;
+}
+
+function makeTree(x, z, ground, s) {
+  // 兜底：任何路径进来的树都必须落在低海拔陆地上，海面与雪线以上一律不放
+  const hNow = terrainH(x, z);
+  if (hNow < 2.0 || hNow > 26) return null;
+  const m = new THREE.Mesh(treeGeos[Math.floor(Math.random() * treeGeos.length)], treeMat);
+  m.position.set(x, ground, z);
+  m.rotation.y = Math.random() * Math.PI * 2;
+  m.scale.setScalar(s);
+  scene.add(m);
+  addBlobShadow(x, ground + 0.07, z, 1.25 * s, 0.85);
+  return m;
+}
+
+// ---------- 程序化地形网格（顶点色） ----------
+// 落点校验：中心 + 两圈共 17 个点都必须在陆地上。
+// 只查中心和近邻的话，物体会落在几个单位宽的小孤岛上，远处岛看不见、只剩物体悬在水面
+function landFootprint(x, z, r1, r2, minH) {
+  if (terrainH(x, z) < minH) return false;
+  for (let a = 0; a < 8; a++) {
+    const c = Math.cos(a * Math.PI / 4), s = Math.sin(a * Math.PI / 4);
+    if (terrainH(x + c * r1, z + s * r1) < minH) return false;
+    if (terrainH(x + c * r2, z + s * r2) < minH) return false;
+  }
+  return true;
+}
+
+function buildTerrain() {
+  // 先规划所有山体：地形网格要在山脚范围内给山体让位，所以必须先知道山在哪
+  planAllMountains();
+
+  const SIZE = 2400, SEG = 400;
+  const geo = new THREE.PlaneGeometry(SIZE, SIZE, SEG, SEG);
+  geo.rotateX(-Math.PI / 2);
+  const pos = geo.attributes.position;
+
+  for (let i = 0; i < pos.count; i++) {
+    pos.setY(i, terrainH(pos.getX(i), pos.getZ(i)));
+  }
+  geo.computeVertexNormals();
+
+  // 陆地色块在片元着色器里按世界坐标噪声硬阈值取色：边界是圆滑曲线、远近都清晰，
+  // 不再受三角面大小限制（逐面/逐顶点取色都会露出方块或糊成渐变）
+  const landMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uSky:      { value: new THREE.Color(0xd8c4d8) },
+      uGround:   { value: new THREE.Color(0x7a5a44) },
+      uSun:      { value: new THREE.Color(0xffd9a0) },
+      uSunDir:   { value: new THREE.Vector3(-160, 200, -100).normalize() },
+      uFogColor: { value: scene.fog.color },
+      uFogNear:  { value: scene.fog.near },
+      uFogFar:   { value: scene.fog.far },
+      uDeepSea:  { value: new THREE.Color(0x1d4f63) },
+      uSea:      { value: new THREE.Color(0x2c7388) },
+      uSeaLight: { value: new THREE.Color(0x4f9aa6) },
+      uFoam:     { value: new THREE.Color(0xf0e8d8) },
+      uSand:     { value: new THREE.Color(0xc9b48c) },
+      uWetSand:  { value: new THREE.Color(0x9c7c60) },
+      // 参考帧取样：深砖红打底 + 明确的卡其/橄榄斑 + 少量淡紫灰
+      uBrickA:   { value: new THREE.Color(0x7c4040) },
+      uBrickB:   { value: new THREE.Color(0x8e4c44) },
+      uKhakiA:   { value: new THREE.Color(0x8c7c5c) },
+      uKhakiB:   { value: new THREE.Color(0x8c8a5c) },
+      uLavender: { value: new THREE.Color(0x7c7c8c) },
+      uSnow:     { value: new THREE.Color(0xf3eee6) },
+      uDash:     { value: new THREE.Color(0x2c3a30) },
+      uDot:      { value: new THREE.Color(0xb87448) }
+    },
+    vertexShader: `
+      varying vec3 vWorld;
+      varying vec3 vNrm;
+      varying float vFogDepth;
+      void main() {
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vWorld = wp.xyz;
+        vNrm = normalize(mat3(modelMatrix) * normal);
+        vec4 mv = viewMatrix * wp;
+        vFogDepth = -mv.z;
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: `
+      precision highp float;
+      varying vec3 vWorld;
+      varying vec3 vNrm;
+      varying float vFogDepth;
+      uniform vec3 uSky, uGround, uSun, uSunDir, uFogColor;
+      uniform float uFogNear, uFogFar;
+      uniform vec3 uDeepSea, uSea, uSeaLight, uFoam, uSand, uWetSand;
+      uniform vec3 uBrickA, uBrickB, uKhakiA, uKhakiB, uLavender, uSnow, uDash, uDot;
+
+      float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float vnoise(vec2 p) {
+        vec2 i = floor(p), f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+                   mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+      }
+      float fbm(vec2 p) {
+        float s = 0.0, a = 0.5;
+        for (int i = 0; i < 3; i++) { s += a * vnoise(p); p *= 2.03; a *= 0.5; }
+        return s / 0.875;   // 0 ~ 1
+      }
+      // 细碎点：cell 为格距，prob 为出现概率，r 为半径（格单位），asp 为沿 z 拉长倍数
+      float speck(vec2 p, float cell, float prob, float r, float asp) {
+        vec2 g = p / cell;
+        vec2 id = floor(g);
+        vec2 f = fract(g) - 0.5;
+        vec2 off = (vec2(hash(id + 7.13), hash(id + 3.71)) - 0.5) * 0.80;
+        vec2 q = (f - off) * vec2(1.0, asp);
+        float rr = r * (0.55 + 0.9 * hash(id + 11.9));
+        return step(1.0 - prob, hash(id)) * step(length(q), rr);
+      }
+
+      void main() {
+        float h = vWorld.y;
+        // 岸线距离（与 terrainH 里的 coast/shore 同一公式）：只有贴近海岸才走沙带，
+        // 否则内陆被兜底抬到 h=0.8 的平原会卡在湿沙/砖红阈值上，闪出成片横条纹
+        float shore = vWorld.x + (-vWorld.z * 0.18 - 30.0 + sin(vWorld.x * 0.02) * 34.0);
+        vec3 col;
+        if (h < -4.5) col = uDeepSea;
+        else if (h < -1.2) col = uSea;
+        else if (h < -0.08) col = uSeaLight;
+        else if (shore < 30.0 && h < 0.14) col = uFoam;         // 岸线亮白浪花细线
+        else if (shore < 30.0 && h < 0.40) col = uSand;         // 很窄的浅沙线
+        else if (shore < 30.0 && h < 0.80) col = uWetSand;
+        else if (h < 1.20) col = uWetSand;                 // 贴近水面的低地不画陆地色块和斑点
+        else {
+          float m  = fbm(vWorld.xz * 0.0080 + vec2(3.1, 8.7));    // 大尺度明暗斑
+          float v  = fbm(vWorld.xz * 0.0300 + vec2(12.3, -7.1));  // 主色块（卡其斑），尺度按参考帧对齐
+          float v2 = fbm(vWorld.xz * 0.0340 + vec2(-5.0, 9.0));   // 次级纹理
+          vec3 brick = mix(uBrickA, uBrickB, smoothstep(0.30, 0.56, m));
+          vec3 khaki = mix(uKhakiA, uKhakiB, smoothstep(0.40, 0.60, v2));
+          if (h > 56.0 && vNrm.y > 0.62) col = uSnow;
+          else if (h > 36.0) col = uLavender;
+          else {
+            col = mix(brick, khaki, smoothstep(0.585, 0.635, v));   // 卡其斑边缘略柔
+            col = mix(col, uLavender, smoothstep(0.735, 0.775, v2) * 0.85);
+          }
+          // 陆地表面的细碎点：深色小树点 + 浅橙小点。
+          // 只画在平缓低地上（陡坡/高处不画，否则斜面上像悬在半空的碎屑），并且只在近处画，
+          // 远处不再按距离放大，避免看着像飘在空中的点
+          float flatness = smoothstep(0.90, 0.97, vNrm.y) * (1.0 - smoothstep(14.0, 22.0, h));
+          float lod = 1.0 + vFogDepth / 240.0;
+          float fade = (1.0 - smoothstep(130.0, 320.0, vFogDepth)) * flatness;
+          if (fade > 0.0) {
+            float d1 = speck(vWorld.xz, 2.2 * lod, 0.32, 0.078, 2.2);
+            float d2 = speck(vWorld.xz + 31.7, 3.6 * lod, 0.34, 0.060, 1.0);
+            col = mix(col, uDot, d2 * fade * 0.85);
+            col = mix(col, uDash, d1 * fade);
+          }
+        }
+        vec3 n = normalize(vNrm);
+        vec3 lit = col * (mix(uGround, uSky, 0.5 + 0.5 * n.y) + uSun * 0.35 * max(dot(n, uSunDir), 0.0));
+        float fogF = smoothstep(uFogNear, uFogFar, vFogDepth);
+        gl_FragColor = vec4(mix(lit, uFogColor, fogF), 1.0);
+      }`
+  });
+  const terrainMesh = new THREE.Mesh(geo, landMat);
+  scene.add(terrainMesh);
+
+  // 陆地散树（圆冠）：海拔越高越稀，雪线以上不长树
+  for (let i = 0; i < 330; i++) {
+    const cx = (Math.random() - 0.5) * SIZE * 0.92;
+    const cz = (Math.random() - 0.5) * SIZE * 0.92;
+    const n = 3 + Math.floor(Math.random() * 6);
+    for (let k = 0; k < n; k++) {
+      const x = cx + (Math.random() - 0.5) * 32;
+      const z = cz + (Math.random() - 0.5) * 32;
+      const h = terrainH(x, z);
+      // 离水面留足高度余量，检查四周地块都在岸上，剔除陡坡；雪线以上不长树
+      if (h < 3.2 || h > 26) continue;
+      if (!landFootprint(x, z, 10, 22, 2.4)) continue;
+      const dx = terrainH(x + 5, z) - terrainH(x - 5, z);
+      const dz = terrainH(x, z + 5) - terrainH(x, z - 5);
+      if (Math.sqrt(dx * dx + dz * dz) / 10 > 0.55) continue;
+      makeTree(x, z, h - 0.3, 0.9 + Math.random() * 0.8);
+    }
+  }
+
+  // ---------- 地面碎石与灌木丛（实例化，控制 draw call） ----------
+  const dummy = new THREE.Object3D();
+  const propMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+
+  const rockGeos = [0x8b8288, 0x9a9299, 0x776e75].map((hexColor, k) => {
+    const g = new THREE.IcosahedronGeometry(1, 0).toNonIndexed();
+    const pa = g.attributes.position;
+    for (let i = 0; i < pa.count; i++) {
+      const vx = pa.getX(i), vy = pa.getY(i), vz = pa.getZ(i);
+      const nz = 1 + noise2(vx * 2.1 + k * 13, vz * 2.1 - k * 7) * 0.35;
+      pa.setXYZ(i, vx * nz, vy * 0.6 * nz, vz * nz);
+    }
+    g.computeVertexNormals();
+    colorizeGeo(g, hexColor);
+    return g;
+  });
+
+  const ROCK_N = 700;
+  rockGeos.forEach((g) => {
+    const inst = new THREE.InstancedMesh(g, propMat, ROCK_N);
+    let n = 0, guard = 0;
+    while (n < ROCK_N && guard++ < ROCK_N * 12) {
+      const x = (Math.random() - 0.5) * SIZE * 0.9;
+      const z = (Math.random() - 0.5) * SIZE * 0.9;
+      const h = terrainH(x, z);
+      if (h < 1.8 || h > 72) continue;
+      if (!landFootprint(x, z, 8, 18, 1.5)) continue;
+      const dx = terrainH(x + 4, z) - terrainH(x - 4, z);
+      const dz = terrainH(x, z + 4) - terrainH(x, z - 4);
+      const slope = Math.sqrt(dx * dx + dz * dz) / 8;
+      if (slope < 0.22 && Math.random() > 0.35) continue;   // 陡坡碎石更密
+      const s = 0.7 + Math.random() * 2.4;
+      dummy.position.set(x, h - 0.25 * s, z);
+      dummy.rotation.set(Math.random() * 0.4, Math.random() * Math.PI * 2, Math.random() * 0.4);
+      dummy.scale.set(s * (0.75 + Math.random() * 0.6), s * (0.45 + Math.random() * 0.5), s * (0.75 + Math.random() * 0.6));
+      dummy.updateMatrix();
+      inst.setMatrixAt(n++, dummy.matrix);
+    }
+    inst.count = n;
+    inst.instanceMatrix.needsUpdate = true;
+    inst.frustumCulled = true;
+    scene.add(inst);
+  });
+
+  // 灌木：低矮圆球簇，成片分布在草地带
+  const bushGeo = new THREE.SphereGeometry(1, 7, 5).toNonIndexed();
+  bushGeo.scale(1, 0.62, 1);
+  bushGeo.computeVertexNormals();
+  colorizeGeo(bushGeo, 0x55703f);
+  const BUSH_N = 340;
+  const bushInst = new THREE.InstancedMesh(bushGeo, propMat, BUSH_N);
+  let bn = 0, bg = 0;
+  while (bn < BUSH_N && bg++ < BUSH_N * 14) {
+    const x = (Math.random() - 0.5) * SIZE * 0.9;
+    const z = (Math.random() - 0.5) * SIZE * 0.9;
+    const h = terrainH(x, z);
+    if (h < 2.0 || h > 26) continue;
+    if (!landFootprint(x, z, 10, 22, 2.0)) continue;
+    const patch = fbm(x * 0.02 + 3.1, z * 0.02 - 6.4, 2);
+    if (patch < 0.05) continue;
+    const s = 0.7 + Math.random() * 1.0;
+    dummy.position.set(x, h + s * 0.28, z);
+    dummy.rotation.set(0, Math.random() * Math.PI * 2, 0);
+    dummy.scale.set(s * (0.8 + Math.random() * 0.5), s * (0.7 + Math.random() * 0.5), s * (0.8 + Math.random() * 0.5));
+    dummy.updateMatrix();
+    bushInst.setMatrixAt(bn++, dummy.matrix);
+  }
+  bushInst.count = bn;
+  bushInst.instanceMatrix.needsUpdate = true;
+  scene.add(bushInst);
+
+  // ---------- 岸边的小屋：暖黄窗光 ----------
+  const wallMat = new THREE.MeshLambertMaterial({ color: 0xd8b291 });
+  const roofMat = new THREE.MeshLambertMaterial({ color: 0x8e5d4c });
+  const winMat = new THREE.MeshBasicMaterial({ color: 0xffd89a });
+  for (let i = 0; i < 18; i++) {
+    const x = (Math.random() - 0.5) * SIZE * 0.75;
+    const z = (Math.random() - 0.5) * SIZE * 0.75;
+    const h = terrainH(x, z);
+    if (h < 2.5 || !landFootprint(x, z, 14, 30, 2.5)) continue;
+    const house = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.BoxGeometry(9, 6, 7), wallMat);
+    body.position.y = 3;
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(8, 4.6, 4), roofMat);
+    roof.position.y = 8.2;
+    roof.rotation.y = Math.PI / 4;
+    const win = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 2), winMat);
+    win.position.set(0, 3.2, 3.55);
+    house.add(body, roof, win);
+    house.position.set(x, h + 1, z);
+    house.rotation.y = Math.random() * Math.PI * 2;
+    scene.add(house);
+  }
+
+  // ---------- 分层低多边形山体：主峰 + 侧峰 + 林线 ----------
+  const rockCol = new THREE.Color(0xa79db8);
+  const snowCol = new THREE.Color(0xe4dde6);
+
+  function peakGeo(baseR, height, seed, radial, hseg) {
+    const g = new THREE.CylinderGeometry(baseR * 0.02, baseR, height, radial, hseg, false);
+    g.translate(0, height / 2, 0);
+    const p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const px = p.getX(i), py = p.getY(i), pz = p.getZ(i);
+      if (Math.hypot(px, pz) < 1e-4) continue;
+      const ang = Math.atan2(pz, px);
+      const t = Math.max(0, Math.min(1, py / height));
+      const ridge = Math.sin(ang * 2 + seed) * 0.18
+                  + Math.sin(ang * 3.5 - seed * 1.7) * 0.10
+                  + Math.sin(ang * 6 + seed * 0.6) * 0.055
+                  + Math.sin(ang * 11 - seed * 0.9) * 0.03;
+      const strata = Math.sin(t * 6.5 + seed * 2.2) * 0.055 + Math.sin(t * 14 + seed) * 0.025;
+      // 噪声在接近峰顶时快速收敛，避免锥顶被拉扯成分叉双尖
+      const apex = 1 - t * 0.85;
+      const k = 1 + (ridge + strata) * apex;
+      // 山脚外扩成缓坡裙边，让锥体扎进陆地而不是硬边扣在沙地上。
+      // 下方下探 6% 高度：山脚底沿要略陷到地形以下，正好藏掉接缝，又不会让地形从锥面里穿出来
+      const skirt = 1 - THREE.MathUtils.smoothstep(t, 0.0, 0.22);
+      const flare = 1 + skirt * 0.20;
+      p.setX(i, px * k * flare);
+      p.setZ(i, pz * k * flare);
+      p.setY(i, py - skirt * height * 0.06);
+    }
+    return g;
+  }
+
+  // 规划阶段：只定位置，不建网格。位置必须落在陆地上，并且和已规划的山体保持距离
+  // ——两座山重叠超过一半时，一座山会整个埋进另一座里、只露出一个尖，看起来就是穿模
+  function planMountain(x, z, baseR, height, baseCol, treeCount, snowy) {
+    // 落点校验：山脚裙边实际能外扩到 baseR*1.45，外面还有一圈过渡带。
+    // 只要山脚有任意一段落进海里（或落进地图边缘的沉降区），海水就会把山体底部切掉，
+    // 看上去就是"一座山横在水面上"，所以这里直接按岸线距离和地图边界来卡，而不是抽样地形
+    const landOk = (px, pz) => {
+      if (Math.hypot(px, pz) < 620) return false;          // 离出生点远一点，避免起飞就贴脸
+      if (terrainH(px, pz) < 4.0) return false;
+      // 岸线距离（与 terrainH / 陆地着色器同一公式）：整圈山脚都必须在离岸 8 单位以上的陆地上
+      const shore = px + (-pz * 0.18 - 30 + Math.sin(px * 0.02) * 34);
+      if (shore < baseR * 1.6 + 8) return false;
+      // 地图边缘 240 以内陆地会渐沉入海，山脚同样不能被沉进去
+      if (Math.max(Math.abs(px), Math.abs(pz)) + baseR * 1.55 > 900) return false;
+      for (let i = 0; i < MOUNTAIN_PLAN.length; i++) {
+        const m = MOUNTAIN_PLAN[i];
+        // 山脚裙边会把底半径外扩约 1.2~1.35 倍，按外扩后的半径算，两座山最多只允许重叠一半
+        if (Math.hypot(px - m.x, pz - m.z) < (baseR + m.baseR) * 0.65) return false;
+      }
+      return true;
+    };
+    let ground = terrainH(x, z);
+    if (!landOk(x, z)) {
+      // 原位置不能放（多半是落在海里或压在别的山上）：朝内陆方向小范围挪一挪，找不到就放弃这座山
+      let found = false;
+      for (let k = 1; k <= 14 && !found; k++) {
+        for (let a = -1; a <= 1 && !found; a++) {
+          const ang = a * 0.9;                       // 0 = 正 +x（内陆方向），±0.9 弧度 = 左右各偏 50°
+          const nx = x + Math.cos(ang) * k * 40;
+          const nz = z + Math.sin(ang) * k * 40;
+          if (landOk(nx, nz)) { x = nx; z = nz; ground = terrainH(x, z); found = true; }
+        }
+      }
+      if (!found) return;
+    }
+    // 山体基部在海里、或本身是雪峰时，山脚不挂林带
+    if (ground < 1.5 || snowy) treeCount = 0;
+    // seed 在规划阶段就定下来：地形让位要按这个 seed 还原出每个方向上山脚裙边的实际半径
+    MOUNTAIN_PLAN.push({ x, z, baseR, height, baseCol, treeCount, snowy, ground, seed: Math.random() * 10 });
+  }
+
+  function buildMountain(m) {
+    const { x, z, baseR, height, baseCol, treeCount, snowy, ground, seed } = m;
+    const group = new THREE.Group();
+
+    const peaks = [{ r: 1, h: 1, dx: 0, dz: 0 }];
+
+    peaks.forEach((pk, idx) => {
+      const br = baseR * pk.r, ht = height * pk.h;
+      const g = peakGeo(br, ht, seed + idx * 1.9, idx === 0 ? 12 : 9, idx === 0 ? 6 : 4).toNonIndexed();
+      g.computeVertexNormals();
+      const p = g.attributes.position;
+      const cols = [];
+      const cBase = new THREE.Color(baseCol);
+      const cLand = new THREE.Color(0x7d5146);
+      const cRust = new THREE.Color(0x70503f);
+      const cOlive = new THREE.Color(0x7b7350);
+      // 山脚最下面一小段直接对齐陆地调色板的砖红/卡其（和 landMat 的 uBrickA/uKhakiA 同色），
+      // 山体才像是从这块地里长出来的；否则山脚是一圈深褐色的硬边，看着就像浮在地面上
+      const cSoilA = new THREE.Color(0x7c4040);   // = uBrickA
+      const cSoilB = new THREE.Color(0x8c7c5c);   // = uKhakiA
+      for (let i = 0; i < p.count; i++) {
+        const t = Math.max(0, Math.min(1, p.getY(i) / ht));
+        const patch = noise2(p.getX(i) * 0.05 + seed, p.getZ(i) * 0.05 - seed);
+        const cFoot = cRust.clone().lerp(cOlive, THREE.MathUtils.smoothstep(patch, 0.35, 0.75));
+        const cSoil = cSoilA.clone().lerp(cSoilB, THREE.MathUtils.smoothstep(patch, 0.30, 0.80));
+        let c;
+        // 山脚用和陆地一致的砖红/卡其色带，向上逐级过渡到淡紫岩层，避免雪顶直接压在陆地上
+        if (t < 0.10) c = cSoil.clone();
+        else if (t < 0.26) c = cSoil.clone().lerp(cFoot, (t - 0.10) / 0.16);
+        else if (t < 0.48) c = cFoot.clone().lerp(cBase, (t - 0.26) / 0.22);
+        else c = cBase.clone().lerp(rockCol, THREE.MathUtils.smoothstep(t, 0.48, 0.68));
+        if (snowy) c.lerp(snowCol, THREE.MathUtils.smoothstep(t, 0.62, 0.88) * 0.85);
+        c.multiplyScalar(0.93 + noise2(p.getX(i) * 0.06 + seed, p.getZ(i) * 0.06) * 0.08);
+        // 最底一圈再压暗一点，当作山脚与地面的接触暗部
+        c.multiplyScalar(0.74 + 0.26 * THREE.MathUtils.smoothstep(t, 0.0, 0.06));
+        cols.push(c.r, c.g, c.b);
+      }
+      g.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+      const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true }));
+      m.position.set(pk.dx, -baseR * 0.06, pk.dz);
+      m.rotation.y = Math.random() * Math.PI * 2;
+      group.add(m);
+    });
+
+    group.position.set(x, ground, z);
+    group.rotation.y = Math.random() * Math.PI * 2;
+    // 原来这里还有一块山脚"阴影"圆盘（半透明平面，直径 2×baseR），它是一块悬在半空的平板：
+    // 低机位看过去正好贴在山体下半截前面，把锥面洗成半透明、还能透出底下的地面色块，
+    // 整座山就像浮在地面上。没有真实的日照阴影，这块盘子在低多边形画面里只会添乱，直接去掉
+    scene.add(group);
+
+    // 山脚成片林带（树更大、更密，形成真正的森林）
+    if (treeCount > 0) {
+      const clusters = Math.max(1, Math.round(treeCount / 4));
+      for (let c = 0; c < clusters; c++) {
+        const ca = Math.random() * Math.PI * 2;
+        const ct = 0.02 + Math.random() * 0.32;
+        const cr = baseR * (1 - ct) * (0.9 + Math.random() * 0.18);
+        const cx = x + Math.cos(ca) * cr, cz = z + Math.sin(ca) * cr;
+        const cy = ground + ct * height;
+        if (terrainH(cx, cz) < 2.0) continue;   // 簇群落在浅滩/海面则整簇放弃
+        const n = 4 + Math.floor(Math.random() * 5);
+        for (let i = 0; i < n; i++) {
+          const tx = cx + (Math.random() - 0.5) * baseR * 0.3;
+          const tz = cz + (Math.random() - 0.5) * baseR * 0.3;
+          const th = terrainH(tx, tz);
+          if (th < 1.8) continue;
+          makeTree(tx, tz, Math.min(cy, th) - 1.4, 1.7 + Math.random() * 1.9);
+        }
+      }
+    }
+  }
+
+  // 山链：一串互相重叠的峰，形成连绵山脉而不是孤立的锥
+  function planRidge(cx, cz, dir, length, count, baseR, height, baseCol, snowy, trees) {
+    for (let i = 0; i < count; i++) {
+      const t = count === 1 ? 0 : i / (count - 1) - 0.5;
+      const jitter = (Math.random() - 0.5) * 0.7;
+      const px = cx + Math.cos(dir + jitter) * t * length;
+      const pz = cz + Math.sin(dir + jitter) * t * length;
+      const k = 1 - Math.abs(t) * 0.5;
+      planMountain(px, pz,
+        baseR * (0.7 + Math.random() * 0.55) * (0.7 + k * 0.4),
+        height * k * (0.62 + Math.random() * 0.36),
+        baseCol, trees, snowy);
+    }
+  }
+
+  function planAllMountains() {
+    const palette = [0xa79db8, 0xb0a6c0, 0x9c93ae, 0x938aa6];
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * Math.PI * 2 + Math.random() * 0.6;
+      const r = 430 + Math.random() * 60;
+      planRidge(Math.cos(a) * r, Math.sin(a) * r, a + Math.PI / 2 + (Math.random() - 0.5) * 0.8,
+        520, 2, 150, 190, palette[i % palette.length], true, 40);
+    }
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * Math.PI * 2 + Math.random() * 0.5;
+      const r = 640 + Math.random() * 80;
+      planRidge(Math.cos(a) * r, Math.sin(a) * r, a + Math.PI / 2 + (Math.random() - 0.5) * 0.9,
+        620, 3, 165, 230, palette[(i + 1) % palette.length], true, 18);
+    }
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * Math.PI * 2 + Math.random() * 0.4;
+      const r = 880 + Math.random() * 120;
+      planRidge(Math.cos(a) * r, Math.sin(a) * r, a + Math.PI / 2 + (Math.random() - 0.5) * 1.1,
+        720, 4, 180, 270, 0x9c93ae, true, 0);
+    }
+  }
+
+  // 规划完成后统一建网格（顺序与规划一致，山体之间不再互相埋进去）
+  MOUNTAIN_PLAN.forEach(buildMountain);
+}
+buildTerrain();
+
+// ---------- 体积感低多边形云：分层云带 + 底部粉紫阴影 + 顶部亮边 ----------
+const clouds = [];
+
+// 单个云团：顶点扰动（去圆感）+ 顶点色（底暗顶亮）
+function makeCloudPuff(seed, tone) {
+  const g = new THREE.SphereGeometry(1, 9, 6).toNonIndexed();
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const vx = p.getX(i), vy = p.getY(i), vz = p.getZ(i);
+    const n = 1 + noise2(vx * 2.4 + seed, vz * 2.4 - seed) * 0.13
+                  + noise2(vy * 2.8 + seed * 1.7, vx * 1.9) * 0.07;
+    p.setXYZ(i, vx * n, vy * n, vz * n);
+  }
+  g.computeVertexNormals();
+  // 对齐参考视频：奶油杏色平涂，底面紫色阴影，色阶分明（硬边分带而不是渐变）
+  const cBot = new THREE.Color(0xa892b8);   // 背光底面：薰衣草紫
+  const cMid = new THREE.Color(0xf0cfae);   // 云身：杏色
+  const cTop = new THREE.Color(0xfbeed6);   // 迎光顶面：奶油色
+  const col = new THREE.Color();
+  const arr = new Float32Array(p.count * 3);
+  for (let i = 0; i < p.count; i++) {
+    const t = THREE.MathUtils.clamp((p.getY(i) + 0.30) / 1.02, 0, 1);
+    if (t < 0.26) col.copy(cBot);
+    else if (t < 0.52) col.copy(cMid);
+    else col.copy(cTop);
+    // 逐顶点细色差，模拟像素颗粒
+    const v = 0.965 + noise2(p.getX(i) * 3.1 + seed, p.getZ(i) * 3.1) * 0.06;
+    col.multiplyScalar(v * tone);
+    arr[i * 3] = col.r; arr[i * 3 + 1] = col.g; arr[i * 3 + 2] = col.b;
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(arr, 3));
+  return g;
+}
+const puffBright = makeCloudPuff(1.7, 1.04);
+const puffMid    = makeCloudPuff(5.2, 0.97);
+const puffDark   = makeCloudPuff(9.4, 0.90);
+
+function puffAt(src, sxx, syy, szz, dx, dy, dz) {
+  const g = src.clone();
+  g.scale(sxx, syy, szz);
+  g.translate(dx, dy, dz);
+  return g;
+}
+
+function makeCloud(x, y, z, s, kind) {
+  const parts = [];
+  const belt = kind === 'thin';                       // 高空薄层云
+  const wide = kind === 'wide';                       // 巨型层云带
+  const rows = belt ? 2 : (wide ? 3 : 3);
+  const len = belt ? 4.0 : (wide ? 4.2 : 3.6);
+  for (let row = 0; row < rows; row++) {
+    const rt = rows === 1 ? 0 : row / (rows - 1);
+    const n = belt ? 9 + Math.floor(Math.random() * 4) : 7 + Math.floor(Math.random() * 4);
+    // 压低层数高度、压扁每块云：整体更接近天空中一缕缕的薄云，而非厚云团
+    const rowY = s * (belt ? rt * 0.08 : (wide ? rt * 0.08 : rt * 0.09));
+    const flatY = belt ? 0.14 : (wide ? 0.28 : 0.34);
+    for (let i = 0; i < n; i++) {
+      const t = n === 1 ? 0 : i / (n - 1) - 0.5;
+      const prof = Math.sqrt(Math.max(0.05, 1 - Math.pow(Math.abs(t) * 1.85, 2.0)));
+      const bell = 1.0 - rt * 0.40 + Math.sin(rt * Math.PI) * 0.10;   // 底层最宽，向上收窄
+      const shrink = bell * (1 + (Math.random() - 0.5) * 0.10);
+      const r = s * (belt ? 0.16 : 0.18 + prof * 0.38) * (0.80 + Math.random() * 0.42) * (1 - rt * 0.10);
+      const px = t * s * len * shrink + (Math.random() - 0.5) * s * (wide ? 0.34 : 0.22) + rt * s * 0.06;
+      const pz = (Math.random() - 0.5) * s * (belt ? 0.34 : 0.40) * (1 - rt * 0.30);
+      const py = rowY + (Math.random() - 0.5) * s * (row === 0 ? 0.13 : 0.07);
+      const geo = row === 0 ? puffDark : (row === 1 ? puffMid : puffBright);
+      parts.push(puffAt(geo, r, r * flatY, r * (0.82 + Math.random() * 0.20), px, py, pz));
+    }
+  }
+  // 边缘碎块：沿轮廓撒小球，破掉光滑蛋形
+  if (!belt) {
+    const rim = 8 + Math.floor(Math.random() * 5);
+    for (let i = 0; i < rim; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const rr = s * (0.55 + Math.random() * 0.55);
+      const hgt = s * (0.06 + Math.random() * 0.26);
+      const r = s * (0.06 + Math.random() * 0.09);
+      parts.push(puffAt(i % 2 ? puffMid : puffDark, r, r * 0.86, r * 0.9,
+        Math.cos(a) * rr * 1.35, hgt - s * 0.03, Math.sin(a) * rr * 0.62));
+    }
+  }
+  // 顶部蓬松小团
+  if (!belt) {
+    for (let i = 0; i < 4; i++) {
+      const r = s * (0.13 + Math.random() * 0.12);
+      parts.push(puffAt(puffBright, r, r * 0.78, r * 0.86,
+        (Math.random() - 0.5) * s * 1.1, s * (0.30 + Math.random() * 0.10), (Math.random() - 0.5) * s * 0.45));
+    }
+  }
+  const mat = new THREE.MeshLambertMaterial({
+    vertexColors: true, transparent: true, opacity: 1,
+    depthWrite: true, emissive: 0x5c4a52, flatShading: true
+  });
+  const mesh = new THREE.Mesh(mergeGeos(parts), mat);
   const g = new THREE.Group();
-  const cnt = 8 + Math.floor(Math.random()*5);
-  for(let i=0;i<cnt;i++){
-    const r = 18 + Math.random()*32;
-    const sp = new THREE.Mesh(new THREE.SphereGeometry(r,6,5), cloudMat);
-    sp.position.set((Math.random()-0.5)*70,(Math.random()-0.5)*22,(Math.random()-0.5)*70);
-    g.add(sp);
-  }
-  g.position.set(cx,cy,cz);
-  g.updateMatrixWorld(true);
-  g.userData.box = new THREE.Box3().setFromObject(g).clone();
-  scene.add(g);
-  cloudList.push(g);
-}
-for(let i=0;i<25;i++){
-  const x = (Math.random()-0.5)*terrainSize*0.7;
-  const z = (Math.random()-0.5)*terrainSize*0.7;
-  const y = 220 + Math.random() * 550;
-  makeCloud(x,y,z);
+  g.add(mesh);
+  g.scale.set(1, belt ? 1 : 0.94 + Math.random() * 0.14, 1);
+  g.position.set(x, y, z);
+  g.rotation.y = (Math.random() - 0.5) * 0.9;
+  g.rotation.z = (Math.random() - 0.5) * 0.08;
+  g.userData.speed = 2 + Math.random() * 3;
+  g.userData.baseY = y;
+  g.userData.phase = Math.random() * Math.PI * 2;
+  g.userData.mats = [mat];
+  g.userData.fade = 1;
+  g.userData.size = s;
+  scene.add(g); clouds.push(g);
+  return g;
 }
 
-const plane = new THREE.Group();
-const body = new THREE.Mesh(new THREE.BoxGeometry(40, 10, 100), new THREE.MeshLambertMaterial({color:0x778899}));
-plane.add(body);
-plane.position.y = 280;
-scene.add(plane);
+// 分层分布：低空也铺云，任何高度巡航都能看见云
+const cloudPlan = [
+  { n: 7,  yMin: 26,  yMax: 80,  sMin: 22, sMax: 34, span: 1300, thin: false }, // 贴地低云
+  { n: 5,  yMin: 90,  yMax: 152, sMin: 26, sMax: 40, span: 1500, thin: false },
+  { n: 4,  yMin: 205, yMax: 300, sMin: 30, sMax: 44, span: 1750, thin: false },
+  { n: 4,  yMin: 400, yMax: 490, sMin: 44, sMax: 70, span: 1850, thin: true },
+  { n: 3,  yMin: 96,  yMax: 150, sMin: 46, sMax: 68, span: 1650, wide: true }
+];
+// 低空云街：成排铺开，平飞时一路都有云从身边掠过
+for (let lane = 0; lane < 3; lane++) {
+  const ang = lane % 2 ? Math.random() * 0.5 - 0.25 + Math.PI : Math.random() * 0.5 - 0.25;
+  const off = 150 + lane * 190;
+  const cx = Math.sin(ang) * off, cz = -Math.cos(ang) * off;      // 沿航向铺在前方
+  const px = -Math.cos(ang), pz = -Math.sin(ang);                 // 云街延伸方向
+  const n = 4 + Math.floor(Math.random() * 3);
+  for (let k = 0; k < n; k++) {
+    const d = (k - n / 2) * (170 + Math.random() * 70);
+    makeCloud(cx + px * d + (Math.random() - 0.5) * 90,
+              34 + Math.random() * 42,
+              cz + pz * d + (Math.random() - 0.5) * 90,
+              20 + Math.random() * 16);
+  }
+}
 
-let inCloud = false;
-let mouseX = 0, mouseY = 0;
-let speed = 80;
-document.addEventListener("mousemove", e => {
-  mouseX = (e.clientX / window.innerWidth - 0.5) * 2;
-  mouseY = (e.clientY / window.innerHeight - 0.5) * 2;
-});
-const keys = {};
-document.addEventListener("keydown",e=>{
-  keys[e.key.toLowerCase()]=true;
-  if(e.key === " " && gameRunning) {
-    camIndex = (camIndex + 1) % cameras.length;
-    activeCam = cameras[camIndex];
-    camNameEl.innerText = camNames[camIndex];
+cloudPlan.forEach(pl => {
+  for (let i = 0; i < pl.n; i++) {
+    const y = pl.yMin + Math.random() * (pl.yMax - pl.yMin);
+    const s = pl.sMin + Math.random() * (pl.sMax - pl.sMin);
+    const cx = (Math.random() - 0.5) * pl.span, cz = (Math.random() - 0.5) * pl.span * 0.9;
+    // 低云不放在出生点附近，否则一起飞就糊在云里
+    if (pl.yMin < 60 && Math.hypot(cx, cz) < 260) continue;
+    makeCloud(cx, y, cz, s, pl.thin ? 'thin' : (pl.wide ? 'wide' : null));
   }
 });
-document.addEventListener("keyup",e=>keys[e.key.toLowerCase()]=false);
 
-function checkCloud(){
-  const p = plane.position;
-  inCloud = false;
-  for(const c of cloudList){
-    if(c.userData.box.containsPoint(p)){
-      inCloud = true;
-      break;
+
+// ---------- 飞机 ----------
+function buildJet() {
+  const jet = new THREE.Group();
+  const bodyMat = new THREE.MeshLambertMaterial({ color: 0x9fb2c4 });
+  const darkMat = new THREE.MeshLambertMaterial({ color: 0x3a4650 });
+
+  const fus = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.65, 2.8), bodyMat);
+  jet.add(fus);
+  const nose = new THREE.Mesh(new THREE.ConeGeometry(0.42, 1.4, 6), bodyMat);
+  nose.rotation.x = -Math.PI / 2; nose.position.z = -2.0;
+  jet.add(nose);
+  const canopy = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.3, 0.8), darkMat);
+  canopy.position.set(0, 0.42, -0.5);
+  jet.add(canopy);
+
+  // 后掠主翼（左右）
+  [-1, 1].forEach(side => {
+    const wing = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.09, 1.0), bodyMat);
+    wing.position.set(side * 1.35, 0, 0.45);
+    wing.rotation.y = side * 0.35;
+    jet.add(wing);
+  });
+  const tailWing = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.08, 0.6), bodyMat);
+  tailWing.position.set(0, 0.1, 1.5);
+  jet.add(tailWing);
+  [-1, 1].forEach(side => {
+    const fin = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.7, 0.7), darkMat);
+    fin.position.set(side * 0.3, 0.45, 1.5);
+    jet.add(fin);
+  });
+
+  // 双引擎 + 喷口火焰
+  const engGeo = new THREE.CylinderGeometry(0.26, 0.3, 1.0, 6);
+  engGeo.rotateX(Math.PI / 2);
+  const flames = [];
+  [-0.42, 0.42].forEach(x => {
+    const eng = new THREE.Mesh(engGeo, darkMat);
+    eng.position.set(x, -0.1, 1.2);
+    jet.add(eng);
+    const flame = new THREE.Mesh(
+      new THREE.ConeGeometry(0.2, 1.2, 5),
+      new THREE.MeshBasicMaterial({ color: 0xff9a3c, transparent: true, opacity: 0.9 })
+    );
+    flame.rotation.x = Math.PI / 2;
+    flame.position.set(x, -0.1, 1.9);
+    jet.add(flame); flames.push(flame);
+  });
+  jet.userData.flames = flames;
+  return jet;
+}
+const jet = buildJet();
+jet.position.set(0, 40, 0);
+scene.add(jet);
+
+// ---------- 机尾白色航迹（双发连续白烟）----------
+const TRAIL_MAX = 90;
+const trailPtsL = [], trailPtsR = [];
+const trailMatL = new THREE.LineBasicMaterial({ color: 0xfdfbf6, transparent: true, opacity: 0.62, depthWrite: false });
+const trailGeoObjL = new THREE.BufferGeometry();
+const trailGeoObjR = new THREE.BufferGeometry();
+const trailLineL = new THREE.Line(trailGeoObjL, trailMatL);
+const trailLineR = new THREE.Line(trailGeoObjR, trailMatL.clone());
+trailLineL.frustumCulled = false;
+trailLineR.frustumCulled = false;
+trailLineL.renderOrder = 2;
+trailLineR.renderOrder = 2;
+scene.add(trailLineL); scene.add(trailLineR);
+let trailTimer = 0;
+
+// ---------- 飞行状态 ----------
+const state = {
+  yaw: 0, pitch: 0, roll: 0,
+  speed: 55, boost: false,
+  mx: 0, my: 0, rollTarget: 0, pitchTarget: 0,
+  camMode: 0, started: false, muted: false, firing: false, paused: false,
+  t: 0, maxSpeed: 0, maxAlt: 0, flightTime: 0
+};
+const CAM_NAMES = ['CHASE · 追尾', 'COCKPIT · 座舱', 'OVERHEAD · 俯视'];
+
+// ---------- 输入 ----------
+window.addEventListener('mousemove', e => {
+  state.mx = (e.clientX / window.innerWidth) * 2 - 1;
+  state.my = (e.clientY / window.innerHeight) * 2 - 1;
+});
+let downTime = 0;
+canvas.addEventListener('mousedown', e => {
+  if (e.button === 0) { downTime = performance.now(); state.boost = true; }
+  if (e.button === 2) state.firing = true;
+});
+window.addEventListener('mouseup', e => {
+  if (e.button === 0) {
+    state.boost = false;
+    if (performance.now() - downTime < 180) barrelRoll();
+  }
+  if (e.button === 2) state.firing = false;
+});
+window.addEventListener('contextmenu', e => e.preventDefault());
+
+// ---------- 触屏支持 ----------
+canvas.addEventListener('touchstart', e => {
+  state.boost = true;
+  const t = e.touches[0];
+  state.mx = (t.clientX / window.innerWidth) * 2 - 1;
+  state.my = (t.clientY / window.innerHeight) * 2 - 1;
+}, { passive: true });
+canvas.addEventListener('touchmove', e => {
+  const t = e.touches[0];
+  state.mx = (t.clientX / window.innerWidth) * 2 - 1;
+  state.my = (t.clientY / window.innerHeight) * 2 - 1;
+  e.preventDefault();
+}, { passive: false });
+canvas.addEventListener('touchend', () => { state.boost = false; });
+window.addEventListener('keydown', e => {
+  if (e.code === 'Space') { e.preventDefault(); state.camMode = (state.camMode + 1) % 3; }
+  if (e.code === 'KeyF') state.firing = true;
+  if (e.code === 'KeyM') { state.muted = !state.muted; if (window.__bgm) window.__bgm.setMuted(state.muted); }
+  if (e.code === 'KeyH') openTutorial();
+  if (e.code === 'KeyQ') document.exitFullscreen && document.exitFullscreen();
+  if (e.code === 'Escape') { e.preventDefault(); togglePause(); }
+});
+window.addEventListener('keyup', e => { if (e.code === 'KeyF') state.firing = false; });
+
+// 桶滚：左键单击触发，整圈 360°，方向跟随当前鼠标偏向
+let rollAnim = 0, rollDir = 1, rollExtra = 0, totalRoll = 0;
+function barrelRoll() {
+  if (rollAnim > 0) return;                 // 正在滚就不重复触发
+  rollAnim = Math.PI * 2;
+  rollDir = state.mx >= 0 ? -1 : 1;         // 鼠标在右就往右滚
+  rollExtra = 0;
+}
+
+// ---------- 机炮子弹（F 键 / 右键按住连发） ----------
+// 双翼各一门炮，朝机头方向直飞；撞到地形或海面炸成一小团像素碎块，没打到就飞 2 秒后消失
+const bullets = [], booms = [];
+const bulletGeo = new THREE.BoxGeometry(0.4, 0.4, 2.4);
+const bulletMat = new THREE.MeshBasicMaterial({ color: 0xffd166 });
+const boomGeo = new THREE.BoxGeometry(1, 1, 1);
+const FIRE_CD = 0.11, FIRE_SPEED = 260, BULLET_LIFE = 2.0, BULLET_MAX = 80;
+let fireCd = 0, muzzleT = 0;
+const muzzle = new THREE.Mesh(
+  new THREE.BoxGeometry(0.8, 0.8, 1.3),
+  new THREE.MeshBasicMaterial({ color: 0xfff2c0, transparent: true, opacity: 0 })
+);
+muzzle.position.set(0, -0.05, -2.0);
+jet.add(muzzle);
+
+function fireBullet() {
+  const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(jet.quaternion);
+  [-1.55, 1.55].forEach(ex => {
+    const b = new THREE.Mesh(bulletGeo, bulletMat);
+    b.position.copy(new THREE.Vector3(ex, -0.05, -1.4).applyQuaternion(jet.quaternion).add(jet.position));
+    b.quaternion.copy(jet.quaternion);
+    b.userData = { vel: fwd.clone().multiplyScalar(FIRE_SPEED + state.speed), life: BULLET_LIFE };
+    scene.add(b);
+    bullets.push(b);
+  });
+  muzzleT = 0.06;
+  // 子弹太多就丢掉最早的，避免长时间连发越积越多
+  while (bullets.length > BULLET_MAX) scene.remove(bullets.shift());
+}
+
+function spawnBoom(p) {
+  for (let i = 0; i < 12; i++) {
+    const m = new THREE.Mesh(boomGeo, new THREE.MeshBasicMaterial({
+      color: i % 3 ? 0xff9a5c : 0x4a2e2a, transparent: true, opacity: 1
+    }));
+    m.position.copy(p);
+    const a = Math.random() * Math.PI * 2, e = Math.random() * Math.PI * 0.5;
+    m.userData = {
+      vel: new THREE.Vector3(Math.cos(a) * Math.cos(e), Math.sin(e) + 0.6, Math.sin(a) * Math.cos(e))
+        .multiplyScalar(14 + Math.random() * 22),
+      life: 0.55, max: 0.55, size: 0.5 + Math.random() * 0.9
+    };
+    m.scale.setScalar(m.userData.size);
+    scene.add(m);
+    booms.push(m);
+  }
+}
+
+function updateBullets(dt) {
+  fireCd -= dt;
+  if (state.firing && fireCd <= 0) { fireCd = FIRE_CD; fireBullet(); }
+  muzzleT -= dt;
+  muzzle.material.opacity = muzzleT > 0 ? 0.9 : 0;
+
+  for (let i = bullets.length - 1; i >= 0; i--) {
+    const b = bullets[i], u = b.userData;
+    b.position.addScaledVector(u.vel, dt);
+    u.life -= dt;
+    const hit = b.position.y <= Math.max(terrainH(b.position.x, b.position.z), 0);
+    if (hit || u.life <= 0) {
+      if (hit) spawnBoom(b.position);
+      scene.remove(b);
+      bullets.splice(i, 1);
     }
   }
-  if(inCloud) scene.fog.density = 0.0008;
-  else scene.fog.density = 0;
+
+  for (let i = booms.length - 1; i >= 0; i--) {
+    const m = booms[i], u = m.userData;
+    u.life -= dt;
+    if (u.life <= 0) { scene.remove(m); booms.splice(i, 1); continue; }
+    u.vel.y -= 30 * dt;
+    m.position.addScaledVector(u.vel, dt);
+    m.scale.setScalar(u.size * (1 + (1 - u.life / u.max) * 1.6));
+    m.material.opacity = u.life / u.max;
+  }
 }
 
-function animate(){
+// ---------- 萤火虫（温馨氛围，纯装饰） ----------
+const fireflies = [];
+const ffGeo = new THREE.SphereGeometry(0.42, 5, 4);
+const ffMat = new THREE.MeshBasicMaterial({ color: 0xffe6a8, transparent: true, opacity: 0.95 });
+for (let i = 0; i < 40; i++) {
+  const f = new THREE.Mesh(ffGeo, ffMat.clone());
+  const a = Math.random() * Math.PI * 2;
+  const r = 40 + Math.random() * 320;
+  f.position.set(Math.cos(a) * r, 12 + Math.random() * 60, Math.sin(a) * r);
+  f.userData = {
+    base: f.position.clone(),
+    seed: Math.random() * 6.28,
+    speed: 0.4 + Math.random() * 0.7
+  };
+  scene.add(f);
+  fireflies.push(f);
+}
+
+// ---------- 远端飞机（同一房间里的其他人） ----------
+const peers = {};
+function ensurePeer(id) {
+  if (peers[id]) return peers[id];
+  const g = new THREE.Group();
+  const body = new THREE.MeshLambertMaterial({ color: 0xc48f9f });
+  const wing = new THREE.MeshLambertMaterial({ color: 0xdcc0cc });
+  const fus = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.7, 2.6), body);
+  fus.position.y = 0.2;
+  const wg = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.14, 0.62), wing);
+  wg.position.y = 0.55;
+  const tail = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.1, 0.4), wing);
+  tail.position.set(0, 0.7, 1.0);
+  g.add(fus, wg, tail);
+  scene.add(g); peers[id] = g;
+  return g;
+}
+
+// ---------- 房间联机：浏览器点对点直连，房间码 = 房主的 peer id ----------
+let peer = null;              // 本机 PeerJS 实例
+let roomCode = '';            // 当前房间码（4 位）
+let isHost = false;           // 房主：负责把每个人的位置转发给其他人
+let hostConn = null;          // 访客：连到房主的那条通道
+const roomConns = {};         // 房主：peerId -> 各访客通道
+
+const roomIdOf = code => 'pixeldusk-' + code.toLowerCase();
+const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+function genRoomCode() {
+  let s = '';
+  for (let i = 0; i < 4; i++) s += CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)];
+  return s;
+}
+
+function roomSay(text, warn) {
+  const el0 = document.getElementById('roomMsg');
+  el0.textContent = text;
+  el0.className = 'tut-note' + (warn ? ' room-warn' : '');
+}
+function roomState(text) { document.getElementById('roomState').textContent = text || ''; }
+
+function showRoomBox(code, count) {
+  document.getElementById('roomMain').classList.add('hidden');
+  document.getElementById('roomBox').classList.remove('hidden');
+  document.getElementById('roomCodeShow').textContent = code;
+  document.getElementById('roomCount').textContent = count + ' 人（含你自己）';
+}
+
+function applyPeerData(id, d) {
+  const g = ensurePeer(id);
+  g.position.set(d.px, d.py, d.pz);
+  g.rotation.set(d.rx, d.ry, d.rz);
+}
+function dropPeer(id) {
+  if (peers[id]) { scene.remove(peers[id]); delete peers[id]; }
+}
+
+function bindConn(conn) {
+  conn.on('data', d => {
+    if (!d) return;
+    if (d.t === 'state') {
+      applyPeerData(conn.peer, d);
+      // 房主中转：把这位访客的位置转发给房里的其他人
+      if (isHost) {
+        for (const k in roomConns) {
+          const c = roomConns[k];
+          if (k !== conn.peer && c.open) { try { c.send(d); } catch (e) {} }
+        }
+      }
+    } else if (d.t === 'count' && !isHost) {
+      document.getElementById('roomCount').textContent = d.n + ' 人（含你自己）';
+    }
+  });
+  conn.on('close', () => {
+    delete roomConns[conn.peer];
+    dropPeer(conn.peer);
+    if (isHost) { roomBroadcast({ t: 'count', n: Object.keys(roomConns).length + 1 }); }
+    if (!isHost) { roomState('房主已离开房间'); }
+  });
+}
+
+function roomBroadcast(msg) {
+  for (const k in roomConns) {
+    const c = roomConns[k];
+    if (c.open) { try { c.send(msg); } catch (e) {} }
+  }
+}
+
+function createRoom() {
+  if (!window.__peerReady || !window.Peer) {
+    roomSay('创建房间需要联网加载联机组件，这次没加载成功。可以先单人飞行。', true);
+    return;
+  }
+  roomState('正在建房间…');
+  peer = new Peer(roomIdOf(genRoomCode()), { debug: 0 });
+  peer.on('open', id => {
+    isHost = true;
+    roomCode = id.slice('pixeldusk-'.length).toUpperCase();
+    showRoomBox(roomCode, 1);
+    roomState('房间已开，等朋友进来');
+    roomSay('房间已经建好。把房间码发给朋友，他们在这页输入就能进来。');
+  });
+  peer.on('connection', conn => {
+    roomConns[conn.peer] = conn;
+    bindConn(conn);
+    roomBroadcast({ t: 'count', n: Object.keys(roomConns).length + 1 });
+    document.getElementById('roomCount').textContent = (Object.keys(roomConns).length + 1) + ' 人（含你自己）';
+    roomState('有人进来了，共 ' + (Object.keys(roomConns).length + 1) + ' 人');
+  });
+  peer.on('error', err => {
+    if (err.type === 'unavailable-id') {          // 房间码撞上了，换一个重开
+      try { peer.destroy(); } catch (e) {}
+      peer = null;
+      createRoom();
+      return;
+    }
+    roomState('');
+    roomSay('建房间失败（' + err.type + '），可能是网络不通，先单人飞行吧。', true);
+  });
+}
+
+function joinRoom() {
+  const inp = document.getElementById('roomInput');
+  const code = (inp.value || '').trim().toUpperCase();
+  if (code.length !== 4) { roomSay('房间码是 4 位字母或数字，检查一下。', true); return; }
+  if (!window.__peerReady || !window.Peer) {
+    roomSay('加入房间需要联网加载联机组件，这次没加载成功。可以先单人飞行。', true);
+    return;
+  }
+  roomState('正在进房间…');
+  peer = new Peer({ debug: 0 });
+  peer.on('open', () => {
+    const conn = peer.connect(roomIdOf(code), { reliable: false });
+    hostConn = conn;
+    bindConn(conn);
+    const timer = setTimeout(() => {
+      if (!conn.open) roomSay('没连上这个房间：房间码对不对？房主还在吗？', true);
+    }, 12000);
+    conn.on('open', () => {
+      clearTimeout(timer);
+      isHost = false;
+      roomCode = code;
+      // 进别人房间时起点错开一点，免得两个人出生在同一格、飞机叠在一起
+      jet.position.set(28 + Math.random() * 16, 48, -24 - Math.random() * 16);
+      showRoomBox(code, 2);
+      roomState('已在房间里');
+      roomSay('进来了。房主和其他人的飞机马上会出现在画面里。');
+    });
+  });
+  peer.on('error', () => {
+    roomState('');
+    roomSay('连不上房间，检查网络或房间码。也可以先单人飞行。', true);
+  });
+}
+
+let netAcc = 0;
+function netTick(dt) {
+  netAcc += dt;
+  if (netAcc < 0.08) return;
+  netAcc = 0;
+  const d = {
+    t: 'state', px: jet.position.x, py: jet.position.y, pz: jet.position.z,
+    rx: jet.rotation.x, ry: jet.rotation.y, rz: jet.rotation.z
+  };
+  if (isHost) roomBroadcast(d);
+  else if (hostConn && hostConn.open) { try { hostConn.send(d); } catch (e) {} }
+}
+
+// ---------- 飞行记录上报（后端不可用时静默降级） ----------
+const pilotName = localStorage.getItem('pd_name') || 'PILOT';
+function submitFlight() {
+  if (!state.started || state.flightTime < 3) return;
+  fetch('/api/flights', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      name: pilotName,
+      max_speed: Math.round(state.maxSpeed),
+      max_alt: Math.round(state.maxAlt),
+      duration: Math.round(state.flightTime)
+    })
+  }).catch(() => {});
+}
+setInterval(submitFlight, 20000);
+window.addEventListener('beforeunload', submitFlight);
+
+// ---------- 后处理：GLSL 像素化 ----------
+const rt = new THREE.WebGLRenderTarget(
+  Math.floor(window.innerWidth * pixelRatio),
+  Math.floor(window.innerHeight * pixelRatio),
+  { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }
+);
+const postScene = new THREE.Scene();
+const postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+const postMat = new THREE.ShaderMaterial({
+  uniforms: {
+    tDiffuse: { value: rt.texture },
+    uRes: { value: new THREE.Vector2(window.innerWidth, window.innerHeight) },
+    uPixel: { value: 2.0 },
+    uTime: { value: 0 }
+  },
+  vertexShader: `
+    varying vec2 vUv;
+    void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }
+  `,
+  fragmentShader: `
+    varying vec2 vUv;
+    uniform sampler2D tDiffuse;
+    uniform vec2 uRes;
+    uniform float uPixel;
+    uniform float uTime;
+    float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453); }
+    void main(){
+      vec2 block = uRes / uPixel;
+      vec2 uv = (floor(vUv * block) + 0.5) / block;
+      vec3 col = texture2D(tDiffuse, uv).rgb;
+      col = floor(col * 32.0) / 32.0;
+      float n = hash(uv * uRes + uTime) - 0.5;
+      col += n * 0.04;
+      float vig = smoothstep(1.15, 0.35, distance(vUv, vec2(0.5)));
+      col *= mix(0.82, 1.0, vig);
+      gl_FragColor = vec4(col, 1.0);
+    }
+  `
+});
+postScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), postMat));
+
+// ---------- 座舱叠层：风挡框 / 平视仪 / 机械仪表台 ----------
+const cpit = document.getElementById('cpit');
+const cctx = cpit.getContext('2d');
+function sizeCpit() {
+  cpit.width = window.innerWidth;
+  cpit.height = window.innerHeight;
+}
+sizeCpit();
+
+function drawCockpit() {
+  const W = cpit.width, H = cpit.height;
+  const u = Math.min(W / 1280, H / 720);
+  cctx.clearRect(0, 0, W, H);
+
+  const ph = Math.max(140 * u, H * 0.2);     // 仪表台高度
+  const py = H - ph;                          // 仪表台顶沿
+
+  /* ===== 风挡框 ===== */
+  cctx.fillStyle = '#101416';
+  cctx.fillRect(0, 0, W, 13 * u);
+
+  const leftPillar = () => {
+    cctx.beginPath();
+    cctx.moveTo(0, py + 10 * u);
+    cctx.lineTo(W * 0.185, 0);
+    cctx.lineTo(W * 0.305, 0);
+    cctx.lineTo(W * 0.105, py + 10 * u);
+    cctx.closePath();
+    cctx.fill();
+  };
+  const rightPillar = () => {
+    cctx.beginPath();
+    cctx.moveTo(W, py + 10 * u);
+    cctx.lineTo(W * 0.815, 0);
+    cctx.lineTo(W * 0.695, 0);
+    cctx.lineTo(W * 0.895, py + 10 * u);
+    cctx.closePath();
+    cctx.fill();
+  };
+  cctx.fillStyle = '#171d20';
+  leftPillar(); rightPillar();
+  // 内缘高光
+  cctx.strokeStyle = 'rgba(140,160,168,.28)';
+  cctx.lineWidth = 1.2 * u;
+  cctx.beginPath();
+  cctx.moveTo(W * 0.305, 0); cctx.lineTo(W * 0.105, py + 10 * u);
+  cctx.moveTo(W * 0.695, 0); cctx.lineTo(W * 0.895, py + 10 * u);
+  cctx.stroke();
+  // 顶部横梁加强筋
+  cctx.fillStyle = '#1d2428';
+  cctx.fillRect(W * 0.37, 0, W * 0.26, 7 * u);
+  cctx.fillStyle = 'rgba(255,255,255,.08)';
+  cctx.fillRect(W * 0.37, 0, W * 0.26, 1.2 * u);
+
+  /* ===== 平视仪（俯仰梯 / 地平线 / 速度与高度带） ===== */
+  const hudCol = 'rgba(200,228,178,';
+  const huCX = W / 2, huCY = py * 0.43;
+
+  cctx.save();
+  cctx.translate(huCX, huCY);
+  cctx.rotate(totalRoll || 0);
+  cctx.translate(0, (state.pitch || 0) * 150 * u);
+
+  // 地平线（中间留空）
+  cctx.strokeStyle = hudCol + '0.5)';
+  cctx.lineWidth = 1.4 * u;
+  cctx.setLineDash([7 * u, 35 * u]);
+  cctx.beginPath();
+  cctx.moveTo(-W * 0.24, 0);
+  cctx.lineTo(-W * 0.02, 0);
+  cctx.moveTo(W * 0.02, 0);
+  cctx.lineTo(W * 0.24, 0);
+  cctx.stroke();
+  cctx.setLineDash([]);
+
+  // 俯仰刻度
+  cctx.font = `${Math.round(9 * u)}px "Courier New", monospace`;
+  cctx.textBaseline = 'middle';
+  for (let a = -20; a <= 20; a += 5) {
+    if (a === 0) continue;
+    const y = -a * 8.5 * u;
+    const halfW = (Math.abs(a) >= 10 ? 0.105 : 0.058) * W;
+    cctx.strokeStyle = hudCol + (Math.abs(a) >= 10 ? '0.5)' : '0.36)');
+    cctx.beginPath();
+    cctx.moveTo(-halfW, y); cctx.lineTo(-halfW * 0.45, y);
+    cctx.moveTo(halfW * 0.45, y); cctx.lineTo(halfW, y);
+    cctx.stroke();
+    cctx.fillStyle = hudCol + '0.42)';
+    cctx.textAlign = 'left';
+    cctx.fillText(String(a), halfW * 0.45 + 8 * u, y - 6 * u);
+    cctx.textAlign = 'right';
+    cctx.fillText(String(a), -halfW * 0.45 - 8 * u, y - 6 * u);
+  }
+  // 滚转弧
+  cctx.strokeStyle = hudCol + '0.24)';
+  cctx.beginPath();
+  cctx.arc(0, 0, 26 * u, Math.PI * 0.72, Math.PI * 0.28 + Math.PI * 0.44);
+  cctx.stroke();
+  cctx.restore();
+
+  // 中心航迹标记
+  cctx.strokeStyle = hudCol + '0.55)';
+  cctx.lineWidth = 1.6 * u;
+  cctx.beginPath();
+  cctx.arc(huCX, huCY, 4.5 * u, 0, Math.PI * 2);
+  cctx.moveTo(huCX - 16 * u, huCY); cctx.lineTo(huCX - 7 * u, huCY);
+  cctx.moveTo(huCX + 7 * u, huCY); cctx.lineTo(huCX + 16 * u, huCY);
+  cctx.stroke();
+
+  // 速度带（左）
+  const spd = Math.round(state.speed * 3.6);
+  drawTape(W * 0.255, huCY - 44 * u, spd, 20, 'KT', 1);
+  // 高度带（右）
+  const alt = Math.round(jet.position.y);
+  drawTape(W * 0.745, huCY - 44 * u, alt, 50, 'M', -1);
+
+  function drawTape(x, top, val, step, unit, dir) {
+    const tw = 44 * u, th = 88 * u;
+    cctx.fillStyle = 'rgba(12,18,20,.45)';
+    cctx.fillRect(x - tw / 2, top, tw, th);
+    cctx.strokeStyle = hudCol + '0.35)';
+    cctx.lineWidth = 1.2 * u;
+    cctx.strokeRect(x - tw / 2, top, tw, th);
+    cctx.font = `${Math.round(9 * u)}px "Courier New", monospace`;
+    cctx.fillStyle = hudCol + '0.5)';
+    cctx.textAlign = 'center';
+    cctx.textBaseline = 'middle';
+    const base = Math.round(val / step) * step;
+    for (let i = -2; i <= 2; i++) {
+      const v = base + i * step;
+      if (v < 0) continue;
+      const y = top + th / 2 + i * 17 * u * (dir === 1 ? -1 : 1);
+      cctx.fillText(String(v), x, y);
+      cctx.fillRect(x + tw / 2 - 5 * u, y, 3 * u, 0.9 * u);
+    }
+    // 当前值框
+    cctx.fillStyle = 'rgba(12,18,20,.55)';
+    cctx.fillRect(x - tw / 2 - 1 * u, top + th / 2 - 7 * u, tw + 2 * u, 14 * u);
+    cctx.strokeStyle = hudCol + '0.6)';
+    cctx.strokeRect(x - tw / 2 - 1 * u, top + th / 2 - 7 * u, tw + 2 * u, 14 * u);
+    cctx.fillStyle = hudCol + '0.85)';
+    cctx.font = `bold ${Math.round(10 * u)}px "Courier New", monospace`;
+    cctx.fillText(String(val), x, top + th / 2);
+    // 单位
+    cctx.font = `${Math.round(8 * u)}px "Courier New", monospace`;
+    cctx.fillStyle = hudCol + '0.3)';
+    cctx.fillText(unit, x, top + th + 7 * u);
+  }
+
+  /* ===== 仪表台 ===== */
+  const pg = cctx.createLinearGradient(0, py, 0, H);
+  pg.addColorStop(0, '#5b646b');
+  pg.addColorStop(0.10, '#434c52');
+  pg.addColorStop(1, '#20262a');
+  cctx.fillStyle = pg;
+  cctx.fillRect(0, py, W, ph);
+
+  // 台面倾斜下沿
+  cctx.fillStyle = '#2a3136';
+  cctx.beginPath();
+  cctx.moveTo(0, py); cctx.lineTo(W, py);
+  cctx.lineTo(W, py + 9 * u); cctx.lineTo(0, py + 5 * u);
+  cctx.closePath(); cctx.fill();
+  cctx.fillStyle = 'rgba(255,255,255,.20)';
+  cctx.fillRect(0, py, W, 1.6 * u);
+
+  // 面板边缘装饰螺丝
+  cctx.fillStyle = 'rgba(180,190,196,.28)';
+  [[8, py + ph - 10], [W - 8, py + ph - 10], [8, py + 14], [W - 8, py + 14]].forEach(([sx, sy]) => {
+    cctx.beginPath(); cctx.arc(sx, sy, 1.8 * u, 0, Math.PI * 2); cctx.fill();
+  });
+
+  const innerTop = py + 12 * u;
+  const innerH = ph - 20 * u;
+
+  // ---- 左侧雷达罩 ----
+  const rs = Math.min(innerH * 0.94, 108 * u);
+  const rx = 14 * u, ry = innerTop + (innerH - rs) / 2;
+  cctx.fillStyle = '#171c1f';
+  cctx.fillRect(rx - 3 * u, ry - 3 * u, rs + 6 * u, rs + 6 * u);
+  cctx.fillStyle = '#100d09';
+  cctx.fillRect(rx, ry, rs, rs);
+  const rcx = rx + rs / 2, rcy = ry + rs / 2, rr = rs * 0.44;
+  cctx.strokeStyle = 'rgba(255,198,120,.30)';
+  cctx.lineWidth = 1 * u;
+  cctx.beginPath(); cctx.arc(rcx, rcy, rr, 0, Math.PI * 2); cctx.stroke();
+  cctx.beginPath(); cctx.arc(rcx, rcy, rr * 0.55, 0, Math.PI * 2); cctx.stroke();
+  cctx.beginPath();
+  cctx.moveTo(rcx - rr, rcy); cctx.lineTo(rcx + rr, rcy);
+  cctx.moveTo(rcx, rcy - rr); cctx.lineTo(rcx, rcy + rr);
+  cctx.stroke();
+  // 扫描扇面
+  const sweep = state.t * 1.5;
+  cctx.save();
+  cctx.translate(rcx, rcy); cctx.rotate(sweep);
+  const sg = cctx.createLinearGradient(0, 0, rr, 0);
+  sg.addColorStop(0, 'rgba(255,206,130,.45)');
+  sg.addColorStop(1, 'rgba(255,206,130,0)');
+  cctx.fillStyle = sg;
+  cctx.beginPath(); cctx.moveTo(0, 0); cctx.arc(0, 0, rr, -0.20, 0); cctx.closePath(); cctx.fill();
+  cctx.restore();
+  // 扫描光点
+  for (let i = 0; i < 5; i++) {
+    const a = state.t * 0.35 + i * 1.25;
+    const d = rr * (0.3 + ((i * 0.17) % 0.6));
+    const px = rcx + Math.cos(a) * d, py2 = rcy + Math.sin(a) * d;
+    const fade = 0.25 + 0.55 * Math.abs(Math.cos(a - sweep));
+    cctx.fillStyle = `rgba(255,222,160,${fade})`;
+    cctx.fillRect(px - 1 * u, py2 - 1 * u, 2.4 * u, 2.4 * u);
+  }
+
+  // ---- 圆表盘 ----
+  const gAreaX = rx + rs + 14 * u;
+  const gAreaW = W - gAreaX - 14 * u;
+  const gN = 6;
+  const step = gAreaW / gN;
+  const gr = Math.min(step * 0.42, innerH * 0.36);
+  const gcy = innerTop + innerH * 0.33;
+
+  const spdVal = state.speed * 3.6;
+  const altVal = jet.position.y;
+  const vsi = Math.max(-1, Math.min(1, -state.pitch * 1.4));
+  const hdgDeg = ((state.yaw * 180 / Math.PI) % 360 + 360) % 360;
+
+  const gauges = [
+    { type: 'needle', frac: Math.min(1, spdVal / 320), label: 'AIRSPEED', text: Math.round(spdVal) + ' KT' },
+    { type: 'needle', frac: Math.min(1, altVal / 260), label: 'ALTITUDE', text: Math.round(altVal) + ' M' },
+    { type: 'needle', frac: (vsi + 1) / 2, label: 'VERT SPD', text: (vsi > 0 ? '+' : '') + Math.round(vsi * 100) },
+    { type: 'compass', frac: hdgDeg / 360, label: 'HEADING', text: String(Math.round(hdgDeg)).padStart(3, '0') + '°' },
+    { type: 'attitude', frac: 0, label: 'ATTITUDE', text: '' },
+    { type: 'needle', frac: state.boost ? 0.85 : 0.35, label: 'THRUST', text: state.boost ? 'MAX' : 'CRZ' }
+  ];
+
+  gauges.forEach((gdt, i) => {
+    const gx = gAreaX + step * (i + 0.5);
+    drawGauge(gx, gcy, gr, gdt);
+  });
+
+  // ---- 数字读数条 ----
+  const readY = innerTop + innerH - 6 * u;
+  const now = new Date();
+  const clock = String(now.getHours()).padStart(2, '0') + ':' +
+                String(now.getMinutes()).padStart(2, '0') + ':' +
+                String(now.getSeconds()).padStart(2, '0');
+  const readouts = [
+    ['N  1.65', gAreaX + step * 0.5],
+    ['TAS ' + Math.round(spdVal), gAreaX + step * 1.5],
+    [clock, gAreaX + step * 2.5],
+    ['QNH 1013', gAreaX + step * 3.5],
+    ['FL ' + Math.round(altVal), gAreaX + step * 4.5],
+    ['SYS OK', gAreaX + step * 5.5]
+  ];
+  cctx.font = `${Math.round(8 * u)}px "Courier New", monospace`;
+  cctx.textAlign = 'center';
+  cctx.textBaseline = 'middle';
+  readouts.forEach(([txt, x]) => {
+    const w = 58 * u;
+    cctx.fillStyle = 'rgba(10,14,15,.75)';
+    cctx.fillRect(x - w / 2, readY - 6 * u, w, 12 * u);
+    cctx.fillStyle = 'rgba(242,196,138,.92)';
+    cctx.fillText(txt, x, readY + 0.5 * u);
+  });
+
+  // ---- 圆表盘绘制 ----
+  function drawGauge(gx, gy, r, d) {
+    // 底座
+    cctx.fillStyle = '#101517';
+    cctx.beginPath(); cctx.arc(gx, gy, r + 3 * u, 0, Math.PI * 2); cctx.fill();
+    // 表盘面
+    cctx.fillStyle = '#ded7c6';
+    cctx.beginPath(); cctx.arc(gx, gy, r, 0, Math.PI * 2); cctx.fill();
+    cctx.strokeStyle = '#1b2024';
+    cctx.lineWidth = 2 * u;
+    cctx.beginPath(); cctx.arc(gx, gy, r, 0, Math.PI * 2); cctx.stroke();
+
+    if (d.type === 'attitude') {
+      // 姿态仪：地平线球
+      cctx.save();
+      cctx.beginPath(); cctx.arc(gx, gy, r - 2 * u, 0, Math.PI * 2); cctx.clip();
+      cctx.translate(gx, gy);
+      cctx.rotate(totalRoll || 0);
+      cctx.translate(0, (state.pitch || 0) * r * 3);
+      cctx.fillStyle = '#5d9ec2'; cctx.fillRect(-r, -r * 2, r * 2, r * 2);
+      cctx.fillStyle = '#8a6247'; cctx.fillRect(-r, 0, r * 2, r * 2);
+      cctx.strokeStyle = '#f4f0e2'; cctx.lineWidth = 2 * u;
+      cctx.beginPath(); cctx.moveTo(-r, 0); cctx.lineTo(r, 0); cctx.stroke();
+      cctx.restore();
+      // 固定小飞机符号
+      cctx.strokeStyle = '#2a2f33'; cctx.lineWidth = 2 * u;
+      cctx.beginPath();
+      cctx.moveTo(gx - 7 * u, gy); cctx.lineTo(gx + 7 * u, gy);
+      cctx.moveTo(gx, gy - 2 * u); cctx.lineTo(gx, gy + 2 * u);
+      cctx.stroke();
+    } else if (d.type === 'compass') {
+      cctx.save();
+      cctx.translate(gx, gy);
+      cctx.rotate(-(state.yaw || 0));
+      cctx.fillStyle = '#2a2f33';
+      cctx.font = `bold ${Math.round(9 * u)}px "Courier New", monospace`;
+      cctx.textAlign = 'center';
+      const dirs = [['N', 0], ['E', Math.PI / 2], ['S', Math.PI], ['W', -Math.PI / 2]];
+      dirs.forEach(([t, a]) => {
+        cctx.save(); cctx.rotate(a); cctx.fillText(t, 0, -(r - 7 * u)); cctx.restore();
+      });
+      cctx.strokeStyle = '#3a4045'; cctx.lineWidth = 1 * u;
+      for (let a = 0; a < Math.PI * 2; a += Math.PI / 6) {
+        cctx.beginPath();
+        cctx.moveTo(Math.sin(a) * (r - 3 * u), -Math.cos(a) * (r - 3 * u));
+        cctx.lineTo(Math.sin(a) * (r - 6 * u), -Math.cos(a) * (r - 6 * u));
+        cctx.stroke();
+      }
+      cctx.restore();
+      // 机头指针
+      cctx.fillStyle = '#c4553c';
+      cctx.beginPath();
+      cctx.moveTo(gx, gy - r + 2 * u); cctx.lineTo(gx - 3 * u, gy - r + 10 * u);
+      cctx.lineTo(gx + 3 * u, gy - r + 10 * u); cctx.closePath(); cctx.fill();
+    } else {
+      // 刻度
+      cctx.strokeStyle = '#2c3136';
+      cctx.lineWidth = 1.2 * u;
+      for (let i = 0; i <= 10; i++) {
+        const a = Math.PI * 0.75 + (i / 10) * Math.PI * 1.5;
+        const inner = i % 5 === 0 ? r * 0.62 : r * 0.78;
+        cctx.beginPath();
+        cctx.moveTo(gx + Math.cos(a) * inner, gy + Math.sin(a) * inner);
+        cctx.lineTo(gx + Math.cos(a) * (r - 2.5 * u), gy + Math.sin(a) * (r - 2.5 * u));
+        cctx.stroke();
+      }
+      // 指针
+      const a = Math.PI * 0.75 + d.frac * Math.PI * 1.5;
+      cctx.strokeStyle = '#22262a';
+      cctx.lineWidth = 2.2 * u;
+      cctx.beginPath();
+      cctx.moveTo(gx, gy);
+      cctx.lineTo(gx + Math.cos(a) * (r - 5 * u), gy + Math.sin(a) * (r - 5 * u));
+      cctx.stroke();
+      cctx.fillStyle = '#22262a';
+      cctx.beginPath(); cctx.arc(gx, gy, 2.4 * u, 0, Math.PI * 2); cctx.fill();
+    }
+
+    // 玻璃反光
+    cctx.fillStyle = 'rgba(255,255,255,.10)';
+    cctx.beginPath();
+    cctx.arc(gx - r * 0.3, gy - r * 0.35, r * 0.55, Math.PI * 0.9, Math.PI * 1.9);
+    cctx.fill();
+
+    // 标签与读数
+    cctx.fillStyle = 'rgba(226,222,206,.85)';
+    cctx.font = `${Math.round(7 * u)}px "Courier New", monospace`;
+    cctx.textAlign = 'center';
+    cctx.textBaseline = 'middle';
+    cctx.fillText(d.label, gx, gy + gr + 5 * u);
+    if (d.text) {
+      cctx.fillStyle = 'rgba(255,214,150,.9)';
+      cctx.font = `${Math.round(7.5 * u)}px "Courier New", monospace`;
+      cctx.fillText(d.text, gx, gy + gr + 14 * u);
+    }
+  }
+}
+
+// ---------- 相机跟随 ----------
+const camPos = new THREE.Vector3(0, 50, 30);
+function updateCamera(dt) {
+  const p = jet.position;
+  const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(jet.quaternion);
+  jet.visible = state.camMode !== 1;   // 座舱内视角不画自己的机身
+  if (state.camMode === 0) {
+    const back = new THREE.Vector3(0, 3.2, 8).applyQuaternion(jet.quaternion);
+    camPos.lerp(p.clone().add(back), 1 - Math.pow(0.001, dt));
+    camera.position.copy(camPos);
+    camera.lookAt(p.clone().add(fwd.multiplyScalar(10)));
+  } else if (state.camMode === 1) {
+    // 座舱视角：相机坐在驾驶舱内，机身本身不再绘制，避免机壳/机翼穿进画面挡视野
+    camera.position.copy(p).add(new THREE.Vector3(0, 0.46, -0.62).applyQuaternion(jet.quaternion));
+    camera.quaternion.copy(jet.quaternion);
+  } else {
+    // 俯视地图视角：相机始终悬在飞机正上方固定高度，飞机爬升相机同步上升
+    camPos.lerp(new THREE.Vector3(p.x, p.y + 55, p.z + 0.01), 1 - Math.pow(0.01, dt));
+    camera.position.copy(camPos);
+    camera.lookAt(p);
+  }
+  camera.fov = state.boost ? 72 : 62;
+  camera.updateProjectionMatrix();
+}
+
+// ---------- HUD ----------
+const el = id => document.getElementById(id);
+function updateHUD() {
+  el('camBadge').textContent = CAM_NAMES[state.camMode];
+  el('hudSpd').textContent = Math.round(state.speed * 3.6);
+  el('hudAlt').textContent = Math.max(0, Math.round(jet.position.y));
+  el('hudHdg').textContent = String(Math.round(((state.yaw * 180 / Math.PI) % 360 + 360) % 360)).padStart(3, '0');
+  const secs = Math.floor(state.flightTime);
+  el('hudTime').textContent = String(Math.floor(secs / 60)).padStart(2, '0') + ':' + String(secs % 60).padStart(2, '0');
+  el('hudSound').textContent = state.muted ? 'SOUND ON' : 'SOUND OFF';
+  const n = Object.keys(peers).length;
+  el('hudPeer').textContent = roomCode
+    ? `房间 ${roomCode} · ${n + 1} 人`
+    : (n ? `同行的旅人 ${n + 1} 人` : '独自飞行');
+}
+
+// ---------- 海面：自定义着色器水面（波浪 / 菲涅尔反射 / 太阳高光） ----------
+let waterMat = null;
+(function buildWater(){
+  const SEA_SIZE = 2700;
+  const geo = new THREE.PlaneGeometry(SEA_SIZE, SEA_SIZE, 96, 96);
+  geo.rotateX(-Math.PI / 2);
+
+  waterMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uTime:     { value: 0 },
+      uSunDir:   { value: new THREE.Vector3(-0.62, 0.55, -0.40).normalize() },
+      uDeep:     { value: new THREE.Color(0x16465a) },
+      uMid:      { value: new THREE.Color(0x256f87) },
+      uShallow:  { value: new THREE.Color(0x4f9cab) },
+      uSky:      { value: new THREE.Color(0xf6c3a2) },
+      uSun:      { value: new THREE.Color(0xffe0b0) },
+      uFogColor: { value: new THREE.Color(0xd09a92) },
+      uFogNear:  { value: scene.fog.near },
+      uFogFar:   { value: scene.fog.far }
+    },
+    vertexShader: `
+      uniform float uTime;
+      varying vec3 vWorld;
+      varying vec3 vNormal2;
+
+      float waveH(vec2 p, float t){
+        float h = 0.0;
+        h += sin(dot(p, vec2(0.82, 0.57)) * 0.055 + t * 0.85) * 0.55;
+        h += sin(dot(p, vec2(-0.46, 0.89)) * 0.093 - t * 1.25) * 0.30;
+        h += sin(dot(p, vec2(0.19, -0.98)) * 0.210 + t * 2.10) * 0.14;
+        h += sin(dot(p, vec2(0.96, -0.28)) * 0.470 + t * 3.40) * 0.05;
+        return h;
+      }
+
+      void main(){
+        vec3 p = (modelMatrix * vec4(position, 1.0)).xyz;
+        p.y += waveH(p.xz, uTime);
+
+        // 解析法线：对高度函数求偏导
+        float e = 1.6;
+        float h  = waveH(p.xz, uTime);
+        float hx = waveH(p.xz + vec2(e, 0.0), uTime);
+        float hz = waveH(p.xz + vec2(0.0, e), uTime);
+        vNormal2 = normalize(vec3(-(hx - h) / e, 1.0, -(hz - h) / e));
+
+        vWorld = p;
+        gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform vec3 uDeep, uMid, uShallow, uSky, uSun, uFogColor, uSunDir;
+      uniform float uFogNear, uFogFar, uTime;
+      varying vec3 vWorld;
+      varying vec3 vNormal2;
+
+      void main(){
+        // 只让海面出现在海里：海面网格是一整块 2700×2700 的平面，内陆也被它盖住，
+        // 而内陆低地只比海面高一点点，远处深度精度不够就会和海面互相覆盖，
+        // 在山脚/平原上闪出一条条蓝绿色横带 —— 看着就像"一座山横在水面上"
+        float shore = vWorld.x + (-vWorld.z * 0.18 - 30.0 + sin(vWorld.x * 0.02) * 34.0);
+        float edgeD = max(abs(vWorld.x), abs(vWorld.z));
+        float inland = edgeD < 860.0 ? smoothstep(10.0, 24.0, shore) : 0.0;
+        if (inland >= 0.999) discard;
+
+        vec3 N = normalize(vNormal2);
+        vec3 V = normalize(cameraPosition - vWorld);
+        vec3 L = normalize(uSunDir);
+        vec3 H = normalize(L + V);
+
+        float fres = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 3.0);
+
+        // 大尺度色带：深浅变化，模拟水体层次
+        float band = sin(vWorld.x * 0.008 + vWorld.z * 0.010) * 0.5 + 0.5;
+        vec3 base = mix(uDeep, uMid, 0.35 + band * 0.45);
+        base = mix(base, uShallow, smoothstep(0.75, 1.0, band) * 0.35);
+
+        // 天空反射（黄昏暖粉）+ 菲涅尔
+        vec3 col = mix(base, uSky, clamp(fres * 1.1, 0.0, 0.55));
+
+        // 太阳镜面：只在法线真正迎光时给细长高光，避免俯视下整片泛白
+        float ndh = max(dot(N, H), 0.0);
+        float spec = pow(ndh, 120.0);
+        float glint = pow(ndh, 900.0);
+        col += uSun * spec * 0.35;
+        col += uSun * glint * 0.25;
+
+        // 细碎粼光：随时间闪烁的小亮点
+        float spark = sin(vWorld.x * 0.9 + uTime * 1.7) * sin(vWorld.z * 0.8 - uTime * 1.3);
+        col += uSun * max(0.0, spark) * 0.06 * (0.4 + fres);
+
+        // 横向波纹短线：细长的小横杠，随浪缓慢平移（对齐参考视频的密集白波纹）
+        float cellY = vWorld.z * 1.15;
+        float rowN = floor(cellY);
+        float fracY = fract(cellY);
+        float offX = fract(sin(rowN * 12.9898) * 43758.5453) * 1.6;
+        float cellX = vWorld.x * 0.42 + offX + uTime * 0.03 + sin(rowN * 3.1) * 0.25;
+        float fx = fract(cellX);
+        float dash = smoothstep(0.08, 0.22, fx) * (1.0 - smoothstep(0.40, 0.56, fx));
+        dash *= smoothstep(0.38, 0.46, fracY) * (1.0 - smoothstep(0.54, 0.64, fracY));
+        // 远处淡出，避免小横杠闪烁
+        float wDist = length(vWorld.xz - cameraPosition.xz);
+        dash *= 1.0 - smoothstep(320.0, 760.0, wDist);
+        col = mix(col, vec3(0.88, 0.95, 0.96), dash * 0.55);
+
+        // 距离雾，和大场景保持一致
+        float d = length(cameraPosition - vWorld);
+        col = mix(col, uFogColor, smoothstep(uFogNear, uFogFar, d));
+
+        gl_FragColor = vec4(col, 0.97 * (1.0 - inland));
+      }
+    `,
+    transparent: true,
+    depthWrite: false
+  });
+
+  const sea = new THREE.Mesh(geo, waterMat);
+  sea.position.y = 0.0;
+  sea.renderOrder = 1;
+  scene.add(sea);
+})();
+
+// ---------- 主循环 ----------
+const clock = new THREE.Clock();
+function animate() {
   requestAnimationFrame(animate);
-  if(gameRunning){
-    if(keys["w"]) speed += 0.5;
-    if(keys["s"]) speed -= 0.5;
-    speed = THREE.MathUtils.clamp(speed, 30, 200);
-    const forward = new THREE.Vector3(0,0,-1).applyQuaternion(plane.quaternion);
-    forward.y = 0; forward.normalize();
-    const yaw = Math.atan2(forward.x, forward.z);
-    if(camIndex === 2){
-      plane.rotation.set(0, yaw, 0);
-    }else{
-      plane.rotation.x += mouseY * 0.01;
-      plane.rotation.z += mouseX * 0.01;
+  const dt = Math.min(clock.getDelta(), 0.05);
+  state.t += dt;
+  if (waterMat) waterMat.uniforms.uTime.value = state.t;
+
+  // 云漂移 + 缓慢起伏 + 穿云透明
+  clouds.forEach(c => {
+    c.position.x += c.userData.speed * dt;
+    c.position.y = c.userData.baseY + Math.sin(state.t * 0.25 + c.userData.phase) * 2.2;
+    if (c.position.x > 1000) c.position.x = -1000;
+
+    // 把飞机位置变换到云的局部空间，用椭球近似云体积
+    const dx = jet.position.x - c.position.x;
+    const dz = jet.position.z - c.position.z;
+    const dy = jet.position.y - c.position.y;
+    const th = c.rotation.y;
+    const lx = dx * Math.cos(th) - dz * Math.sin(th);
+    const lz = dx * Math.sin(th) + dz * Math.cos(th);
+    const S = c.userData.size;
+    const ex = lx / (S * 2.05), ey = dy / (S * 0.6), ez = lz / (S * 0.92);
+    const inside = ex * ex + ey * ey + ez * ez < 0.8;   // 真正钻进云团内部才淡出
+    let target = inside ? 0.06 : 1;
+    let dim = false;
+    if (state.camMode === 2) { target = 0.16; dim = true; }  // 俯视视角：云虚化压暗，只留淡薄轮廓，不做高亮白云
+    const ease = state.camMode === 2 ? 1 : Math.min(1, dt * 7);
+    c.userData.fade += (target - c.userData.fade) * ease;
+    const f = c.userData.fade;
+    c.userData.mats.forEach(m => {
+      m.opacity = f;
+      if (dim) { m.color.setHex(0x8d7f88); m.emissive.setHex(0x241f22); }
+      else { m.color.setHex(0xffffff); m.emissive.setHex(0x5c4a52); }
+    });
+  });
+
+  if (state.started && !state.paused) {
+    // 鼠标在右 → 机身右压 → 向右转；鼠标在上 → 机头上抬（都是"朝光标方向飞"）
+    state.rollTarget = -state.mx * 1.15;
+    state.pitchTarget = -state.my * 0.85;
+    state.roll += (state.rollTarget - state.roll) * Math.min(1, dt * 4);
+    state.pitch += (state.pitchTarget - state.pitch) * Math.min(1, dt * 4);
+    // 桶滚：0.9 秒整转一圈，转完归零（2π 与 0 姿态相同，不会跳）
+    if (rollAnim > 0) {
+      const step = Math.min(rollAnim, dt * 7.0);
+      rollAnim -= step;
+      rollExtra += step * rollDir;
+      if (rollAnim <= 0) rollExtra = 0;
     }
-    const dir = new THREE.Vector3(0,0,-1).applyQuaternion(plane.quaternion);
-    plane.position.addScaledVector(dir, speed * 0.03);
-    checkCloud();
-    camFollow.position.copy(plane.position).add(new THREE.Vector3(0,40,160).applyQuaternion(plane.quaternion));
-    camFollow.lookAt(plane.position);
-    camCockpit.position.copy(plane.position);
-    camCockpit.quaternion.copy(plane.quaternion);
-    camTop.position.copy(plane.position).add(new THREE.Vector3(0,1300,0));
-    camTop.lookAt(plane.position);
+    totalRoll = state.roll + rollExtra;
+
+    // 压右坡度（roll 为负）→ 航向减小 → 向右转
+    state.yaw += state.roll * dt * 0.85;
+    state.boost ? (state.speed += dt * 40) : (state.speed -= dt * 18);
+    state.speed = Math.max(38, Math.min(state.speed, 120));
+
+    state.flightTime += dt;
+    state.maxSpeed = Math.max(state.maxSpeed, state.speed * 3.6);
+    state.maxAlt = Math.max(state.maxAlt, jet.position.y);
+
+    jet.rotation.set(state.pitch, state.yaw, totalRoll, 'YXZ');
+
+    const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(jet.quaternion);
+    jet.position.addScaledVector(fwd, state.speed * dt);
+
+    const ground = terrainH(jet.position.x, jet.position.z) + 2.5;
+    if (jet.position.y < ground) jet.position.y = ground;
+    if (jet.position.y > 200) jet.position.y = 200;
+
+    updateBullets(dt);
+
+    jet.userData.flames.forEach(f => {
+      const s = 0.8 + state.speed / 120 + (state.boost ? 0.8 : 0);
+      f.scale.set(1, s, 1);
+      f.material.opacity = 0.6 + Math.random() * 0.3;
+    });
+
+    // 航迹采样：左右发动机各拖一条白烟
+    trailTimer += dt;
+    if (trailTimer > 0.035) {
+      trailTimer = 0;
+      [-0.42, 0.42].forEach((ex, i) => {
+        const tail = new THREE.Vector3(ex, -0.1, 2.1).applyQuaternion(jet.quaternion).add(jet.position);
+        const arr = i === 0 ? trailPtsL : trailPtsR;
+        arr.unshift(tail);
+        if (arr.length > TRAIL_MAX) arr.pop();
+        (i === 0 ? trailGeoObjL : trailGeoObjR).setFromPoints(arr);
+      });
+    }
   }
-  renderer.render(scene, activeCam);
+
+  // 萤火虫在黄昏里慢慢浮动
+  fireflies.forEach(f => {
+    const u = f.userData;
+    f.position.x = u.base.x + Math.sin(state.t * u.speed + u.seed) * 3.5;
+    f.position.y = u.base.y + Math.cos(state.t * u.speed * 1.3 + u.seed) * 2.2;
+    f.position.z = u.base.z + Math.sin(state.t * u.speed * 0.7 + u.seed * 2) * 3.5;
+    f.material.opacity = 0.3 + 0.6 * Math.abs(Math.sin(state.t * 2.2 + u.seed));
+  });
+
+  updateCamera(dt);
+
+  if (state.started) netTick(dt);
+
+  renderer.setRenderTarget(rt);
+  renderer.render(scene, camera);
+  renderer.setRenderTarget(null);
+  postMat.uniforms.uTime.value = state.t;
+  renderer.render(postScene, postCam);
+
+  const cockpitOn = state.camMode === 1;
+  document.body.classList.toggle('cockpit', cockpitOn);
+  if (cockpitOn) drawCockpit();
+
+  updateHUD();
 }
 animate();
-window.addEventListener("resize",()=>{
-  cameras.forEach(c=>{c.aspect = window.innerWidth / window.innerHeight; c.updateProjectionMatrix();});
-  renderer.setSize(window.innerWidth, window.innerHeight);
-})
+
+// ---------- 开局教程 ----------
+const tutEl = document.getElementById('tutorial');
+const tutPages = [...document.querySelectorAll('.tut-page')];
+const tutDots = [...document.querySelectorAll('.tut-dots i')];
+const btnPrev = document.getElementById('tutPrev');
+const btnNext = document.getElementById('tutNext');
+let tutIdx = 0;
+
+function renderTut() {
+  tutPages.forEach((p, i) => p.classList.toggle('active', i === tutIdx));
+  tutDots.forEach((d, i) => d.classList.toggle('on', i === tutIdx));
+  btnPrev.disabled = tutIdx === 0;
+  btnNext.textContent = tutIdx === tutPages.length - 1 ? '开始飞行' : '下一步';
+}
+function openTutorial() {
+  state.started = false;
+  state.boost = false;
+  tutIdx = 0;
+  renderTut();
+  tutEl.classList.remove('hidden');
+}
+function startGame() {
+  tutEl.classList.add('hidden');
+  state.mx = 0; state.my = 0;
+  state.started = true;
+}
+btnPrev.onclick = () => { if (tutIdx > 0) { tutIdx--; renderTut(); } };
+btnNext.onclick = () => {
+  if (tutIdx < tutPages.length - 1) { tutIdx++; renderTut(); }
+  else startGame();
+};
+renderTut();
+
+// ---------- ESC 退出飞行 / 暂停 ----------
+const pauseEl = document.getElementById('pause');
+const fmtTime = s => {
+  const m = Math.floor(s / 60), ss = Math.floor(s % 60);
+  return String(m).padStart(2, '0') + ':' + String(ss).padStart(2, '0');
+};
+function togglePause() {
+  // 教程还在显示时按 ESC 不动游戏状态，避免误触
+  if (!state.started && !state.paused) return;
+  if (state.paused) { resumeFlight(); return; }
+  state.paused = true;
+  state.boost = false;
+  state.firing = false;
+  document.getElementById('pauseTime').textContent = fmtTime(state.flightTime);
+  document.getElementById('pauseSpd').textContent = Math.round(state.maxSpeed) + ' kt';
+  document.getElementById('pauseAlt').textContent = Math.round(state.maxAlt) + ' m';
+  pauseEl.classList.remove('hidden');
+}
+function resumeFlight() {
+  state.paused = false;
+  pauseEl.classList.add('hidden');
+  state.mx = 0; state.my = 0;
+}
+function restartFlight() {
+  // 清空子弹与爆炸碎片，飞机回到出生点重新开始
+  bullets.forEach(b => scene.remove(b)); bullets.length = 0;
+  booms.forEach(b => scene.remove(b)); booms.length = 0;
+  if (isHost || !roomCode) jet.position.set(0, 40, 0);
+  else jet.position.set(28 + Math.random() * 16, 48, -24 - Math.random() * 16);
+  state.yaw = 0; state.pitch = 0; state.roll = 0;
+  state.mx = 0; state.my = 0;
+  state.speed = 55;
+  state.flightTime = 0; state.maxSpeed = 0; state.maxAlt = 0;
+  state.firing = false; state.boost = false;
+  trailPtsL.length = 0; trailPtsR.length = 0;
+  camPos.set(0, 50, 30);
+  resumeFlight();
+}
+document.getElementById('pauseResume').onclick = resumeFlight;
+document.getElementById('pauseRestart').onclick = restartFlight;
+
+// ---------- 房间面板 ----------
+const roomEl = document.getElementById('room');
+function enterSky() {
+  roomEl.classList.add('hidden');
+  openTutorial();
+}
+document.getElementById('roomCreate').onclick = createRoom;
+document.getElementById('roomJoin').onclick = joinRoom;
+document.getElementById('roomInput').addEventListener('keydown', e => {
+  if (e.code === 'Enter') { e.preventDefault(); joinRoom(); }
+});
+document.getElementById('roomSolo').onclick = enterSky;
+document.getElementById('roomGo').onclick = enterSky;
+
+// ---------- 自适应 ----------
+window.addEventListener('resize', () => {
+  const w = window.innerWidth, h = window.innerHeight;
+  camera.aspect = w / h; camera.updateProjectionMatrix();
+  renderer.setPixelRatio(pixelRatio);
+  renderer.setSize(w, h);
+  rt.setSize(Math.floor(w * pixelRatio), Math.floor(h * pixelRatio));
+  postMat.uniforms.uRes.value.set(w, h);
+  sizeCpit();
+});
+
+} catch (err) {
+  if (window.__bootError) window.__bootError(err); else throw err;
+}
+}
+
+if (window.__threeReady) { __startPixelDusk(); } else { window.__pendingBoot = __startPixelDusk; }
+</script>
+<!-- ---------- 背景音乐：首次点击/按键后淡入循环，M 键静音 ---------- -->
+<audio id="bgm" src="./音频/暮光飞行-BGM.wav" loop preload="auto"></audio>
+<script>
+(function () {
+  var a = document.getElementById('bgm');
+  if (!a) return;
+  var TARGET = 0.45;          // 目标音量，压在不盖住操作提示的程度
+  var started = false, muted = false, fading = false;
+  a.volume = 0;
+
+  function fade() {
+    if (fading) return;
+    fading = true;
+    (function step() {
+      var goal = muted ? 0 : TARGET;
+      var v = a.volume;
+      var nv = v < goal ? Math.min(goal, v + 0.02) : Math.max(goal, v - 0.05);
+      a.volume = nv;
+      if (Math.abs(nv - goal) > 0.002) { requestAnimationFrame(step); }
+      else { a.volume = goal; fading = false; }
+    })();
+  }
+
+  function start() {
+    if (started) return;
+    started = true;
+    var p = a.play();
+    if (p && p.catch) p.catch(function () { started = false; });
+    fade();
+  }
+
+  ['pointerdown', 'keydown', 'touchstart'].forEach(function (ev) {
+    window.addEventListener(ev, start, { once: true, passive: true });
+  });
+
+  window.__bgm = { setMuted: function (m) { muted = !!m; fade(); } };
+
+  a.addEventListener('error', function () {
+    if (window.__bootError) window.__bootError('背景音乐加载失败：' + a.currentSrc);
+  });
+})();
 </script>
 </body>
 </html>
